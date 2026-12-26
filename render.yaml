@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: trend-radar
+    runtime: python
+    repo: https://github.com/FatCat-View/trend-radar
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -c "import os,runpy; os.environ['RADAR_PUBLIC']='1'; os.environ['RADAR_AUTO']='1'; runpy.run_path('serve.py',run_name='__main__')"
+    healthCheckPath: /api/stats
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
