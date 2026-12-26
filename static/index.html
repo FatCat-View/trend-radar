@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trend Radar · 有趣作品雷达</title>
+<style>
+:root{
+  --bg:#f1f2f6; --panel:#ffffff; --panel2:#faf8f4; --line:#e3e5ec; --line2:#eceef3;
+  --fg:#111318; --muted:#646a76; --faint:#8d95a2; --accent:#e0701c; --accent2:#b04c08;
+  --accent-soft:#fff3e8; --ink-pill:#141311; --ink-pill-fg:#fdfaf5;
+  --ok:#16803c; --ok-bg:#e8f7ee; --err:#c92a2a; --err-bg:#fff0f0;
+  --shadow:0 1px 2px rgba(17,19,24,.03),0 8px 26px rgba(17,19,24,.05);
+  --radius:20px; --serif:"Noto Serif SC","Songti SC","Source Han Serif SC",Georgia,"Times New Roman",serif;
+}
+[data-theme="dark"]{
+  --bg:#26231f; --panel:#302b25; --panel2:#3a342c; --line:#443d34; --line2:#3c352d;
+  --fg:#f2e8d9; --muted:#c4b7a6; --faint:#a29584; --accent:#efb288; --accent2:#f3c4a1;
+  --accent-soft:#463024; --ink-pill:#f2e8d9; --ink-pill-fg:#26231f;
+  --ok:#7bd69b; --ok-bg:#1e3a2a; --err:#ff9b9b; --err-bg:#462626;
+  --shadow:0 1px 2px rgba(0,0,0,.18),0 10px 30px rgba(0,0,0,.22);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:88px}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1440px;margin:0 auto;padding:26px 30px 40px}
+
+/* header · 1cat 纸感图鉴风 */
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px;padding-bottom:16px;border-bottom:1px dashed var(--line)}
+.brand{display:flex;align-items:center;gap:13px;margin-right:auto}
+.logo{width:46px;height:46px;border-radius:15px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;box-shadow:var(--shadow)}
+.logo svg{width:30px;height:30px}
+.brand h1{margin:0;font:700 23px/1.15 var(--serif);letter-spacing:.02em;color:var(--fg)}
+.brand p{margin:3px 0 0;font-size:12px;color:var(--muted);letter-spacing:.02em}
+.stats{display:flex;gap:7px;flex-wrap:wrap}
+.pill{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 13px;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;box-shadow:0 1px 2px rgba(17,19,24,.02)}
+.pill b{color:var(--fg);font-size:13px;font-weight:750;font-variant-numeric:tabular-nums}
+.pill.good b{color:var(--accent2)}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:8px 15px;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:.16s;box-shadow:0 1px 2px rgba(17,19,24,.03)}
+.btn:hover{border-color:var(--accent);color:var(--accent2);transform:translateY(-1px)}
+.btn.primary{background:var(--ink-pill);border-color:var(--ink-pill);color:var(--ink-pill-fg)}
+.btn.primary:hover{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.btn:disabled{opacity:.6;cursor:wait;transform:none}
+.spin{display:inline-block;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ===== 今日更新焦点区：一眼看清更新了什么、重点在哪 ===== */
+.digest{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:var(--radius);padding:16px 20px 18px;box-shadow:var(--shadow);margin-bottom:14px}
+.digest-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.digest-head h2{margin:0;font:700 18px/1.3 var(--serif);letter-spacing:.02em;display:inline-flex;align-items:center;gap:8px}
+.digest-head h2 .sun{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);flex:none}
+.digest-date{font-size:12px;color:var(--faint);font-weight:500}
+.digest-summary{font-size:12.5px;color:var(--muted)}
+.digest-summary b{color:var(--accent2);font-weight:750;font-variant-numeric:tabular-nums}
+.digest-head .btn{padding:6px 13px;font-size:12px;margin-left:auto}
+.digest-head .btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.digest-runs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--faint)}
+.digest-runs .lbl{font-weight:700;color:var(--muted);margin-right:2px}
+.runpill{background:var(--panel2);border:1px solid var(--line2);border-radius:999px;padding:3px 10px;color:var(--muted);cursor:pointer;font-size:11.5px;transition:.15s}
+.runpill b{color:var(--accent2);font-weight:750;margin-left:4px;font-variant-numeric:tabular-nums}
+.runpill:hover{border-color:var(--accent);color:var(--accent2)}
+.hlrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:14px;padding-top:13px;border-top:1px dashed var(--line)}
+@media(max-width:1100px){.hlrow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.hlrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.hlcard{background:var(--panel2);border:1px solid var(--line2);border-radius:13px;overflow:hidden;display:flex;flex-direction:column;min-width:0;transition:.16s}
+.hlcard:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:0 6px 18px rgba(176,76,8,.10)}
+.hlcard .hlimg{height:82px;background:var(--panel);overflow:hidden;display:block}
+.hlcard .hlimg img{width:100%;height:100%;object-fit:cover;display:block}
+.hlcard .hlbody{padding:8px 10px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.hlcard .hlsrc{font-size:10px;font-weight:700;color:var(--accent2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hlcard .hltitle{font:700 12.5px/1.4 var(--serif);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.hlcard .hlmeta{font-size:10.5px;color:var(--faint);margin-top:auto;font-variant-numeric:tabular-nums}
+
+/* 紧凑工具栏 + 可折叠筛选 */
+.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.search{flex:1;min-width:220px;position:relative}
+.search input{width:100%;padding:10px 16px 10px 40px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--fg);font:inherit;font-size:13.5px;outline:none;transition:.16s;box-shadow:0 1px 2px rgba(17,19,24,.02)}
+.toolbar .btn{padding:9px 14px}
+.filters{display:none;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow);margin-bottom:16px}
+.filters.show{display:block}
+.searchrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.searchrow .search{min-width:200px}
+.search input{width:100%;padding:11px 16px 11px 40px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--fg);font:inherit;font-size:14px;outline:none;transition:.16s}
+.search input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);background:var(--panel)}
+.search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--faint)}
+.chips{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:6px 13px;font-size:12px;font-weight:600;cursor:pointer;transition:.16s}
+.chip:hover{border-color:var(--accent);color:var(--accent2)}
+.chip.on{background:var(--ink-pill);border-color:var(--ink-pill);color:var(--ink-pill-fg);box-shadow:0 3px 10px rgba(17,19,24,.14)}
+.chip span{opacity:.65;margin-left:5px;font-weight:500;font-size:11px}
+.tagchips{margin-top:9px;padding-top:9px;border-top:1px dashed var(--line)}
+#atlasTagChips{margin-top:8px;padding-top:0;border-top:none}
+.tchip{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:600;cursor:pointer;transition:.16s;display:inline-flex;align-items:center;gap:5px}
+.tchip i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.tchip:hover{border-color:var(--accent);color:var(--accent)}
+.tchip.on{background:var(--ink-pill);border-color:var(--ink-pill);color:var(--ink-pill-fg)}
+.tchip.on i{background:var(--ink-pill-fg)!important}
+.tagchip{border:1px solid var(--line2);background:var(--panel2);color:var(--muted);border-radius:6px;padding:2px 7px;font-size:10.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.tagchip:hover{border-color:var(--accent);color:var(--accent)}
+.tagchip i{width:6px;height:6px;border-radius:50%;display:inline-block}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px;padding-top:13px;border-top:1px dashed var(--line)}
+select{border:1px solid var(--line);background:var(--panel2);color:var(--fg);border-radius:999px;padding:7px 14px;font:inherit;font-size:12px;outline:none;max-width:230px}
+select:focus{border-color:var(--accent)}
+.toggle{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);cursor:pointer;user-select:none;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:5px 11px}
+.toggle input{accent-color:var(--accent);width:14px;height:14px}
+.result-meta{margin-left:auto;font-size:12px;color:var(--faint)}
+
+/* 卡片墙栏目头 */
+.section-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 2px 13px}
+.section-head h2{margin:0;font:700 17px/1.3 var(--serif);letter-spacing:.02em;display:inline-flex;align-items:center;gap:8px}
+.section-head h2::before{content:"";width:4px;height:17px;border-radius:999px;background:var(--accent)}
+.section-head .sub{font-size:12px;color:var(--faint)}
+.section-head .right{margin-left:auto;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.section-head select{background:var(--panel);border-radius:999px;padding:6px 13px}
+.active-filter{display:inline-flex;align-items:center;gap:5px;background:var(--accent-soft);color:var(--accent2);border:1px solid var(--accent);border-radius:999px;padding:3px 9px 3px 11px;font-size:11.5px;font-weight:650;cursor:pointer}
+.active-filter:hover{background:var(--accent);color:#fff}
+.quicksrc{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-3px 0 13px;font-size:11.5px;color:var(--faint)}
+.quicksrc .lbl{font-weight:700;color:var(--muted);margin-right:2px}
+.quicksrc .chip{padding:4px 10px;font-size:11.5px}
+
+/* banner */
+.banner{display:none;background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent2);border-radius:14px;padding:10px 15px;font-size:13px;margin-bottom:16px;align-items:center;gap:10px}
+.banner.show{display:flex}
+
+/* drawer */
+.drawer{display:none;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-bottom:20px}
+.drawer.show{display:block}
+.drawer h3{margin:0 0 13px;font:700 15px var(--serif)}
+.loggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.logrow{border:1px solid var(--line2);background:var(--panel2);border-radius:12px;padding:9px 11px;font-size:12px}
+.logrow .top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:5px}
+.dot.ok{background:var(--ok)}.dot.err{background:var(--err)}
+.logrow .sub{color:var(--faint);font-size:11px;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 图鉴卡片 */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(305px,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--shadow);transition:transform .18s,border-color .18s,box-shadow .18s}
+.card:hover{transform:translateY(-3px);border-color:var(--accent);box-shadow:0 10px 30px rgba(176,76,8,.10)}
+.thumb{height:160px;background:var(--panel2);overflow:hidden;position:relative}
+.thumb a{display:block;width:100%;height:100%}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s}
+.card:hover .thumb img{transform:scale(1.03)}
+.thumb .rankbig{position:absolute;left:12px;top:12px;background:rgba(20,19,17,.82);color:#fff;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.03em}
+.cardbody{padding:15px 17px 16px;display:flex;flex-direction:column;flex:1;gap:8px}
+.cardtop{display:flex;align-items:center;gap:7px}
+.src{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;letter-spacing:.01em;display:inline-flex;align-items:center;gap:5px}
+.src::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.75}
+.src.VibeTrend{background:#eef2ff;color:#4c6ef5}
+.src.ShowHN{background:#fff4e6;color:#e8590c}
+.src.AIHOT{background:#fff0f6;color:#d6336c}
+.src.ThreeJSAI{background:#e6fcf5;color:#0ca678}
+.src.Awwwards{background:#f3f0ff;color:#7048e8}
+.src.GitNova{background:#e7f5ff;color:#1c7ed6}
+.src.Horizon每日简报{background:#fff3e8;color:#b04c08}
+.src.开源榜{background:#e6fcf5;color:#087f5b}
+.src.GitHub高星{background:#eef2ff;color:#3b5bdb}
+.src.有趣图鉴{background:#fff0e6;color:#c85a17}
+.src.GitHub主题发现{background:#eef2ff;color:#3b5bdb}
+.src.GitHub新锐项目{background:#e6fcf5;color:#087f5b}
+.src.掘金创意{background:#e7f5ff;color:#1c7ed6}
+.src.抖音创意热点{background:#f1f3f5;color:#1a1a1a}
+.src.B站热门{background:#e7f5ff;color:#00a1d6}
+.src.少数派{background:#fff0f0;color:#d6336c}
+.src.ProductHunt{background:#fff4e6;color:#da552f}
+.src.MicroLaunch{background:#e6fcf5;color:#087f5b}
+.src.Codrops{background:#f3f0ff;color:#7048e8}
+.src.Land-book{background:#fff0f6;color:#d6336c}
+.src.SiteInspire{background:#e7f5ff;color:#1c7ed6}
+.src.DEVCommunity{background:#f1f3f5;color:#1a1a1a}
+[data-theme="dark"] .src.VibeTrend{background:#1e2745;color:#91a7ff}
+[data-theme="dark"] .src.ShowHN{background:#3a2616;color:#ffa94d}
+[data-theme="dark"] .src.AIHOT{background:#3a1c2b;color:#ff8fb8}
+[data-theme="dark"] .src.ThreeJSAI{background:#13332c;color:#4ade9f}
+[data-theme="dark"] .src.Awwwards{background:#2c2245;color:#b197fc}
+[data-theme="dark"] .src.GitNova{background:#152b3d;color:#74c0fc}
+[data-theme="dark"] .src.Horizon每日简报{background:#463024;color:#efb288}
+[data-theme="dark"] .src.开源榜{background:#16352d;color:#63e6be}
+[data-theme="dark"] .src.GitHub高星{background:#1e2745;color:#91a7ff}
+[data-theme="dark"] .src.有趣图鉴{background:#463024;color:#efb288}
+[data-theme="dark"] .src.GitHub主题发现{background:#1e2745;color:#91a7ff}
+[data-theme="dark"] .src.GitHub新锐项目{background:#16352d;color:#63e6be}
+[data-theme="dark"] .src.掘金创意{background:#152b3d;color:#74c0fc}
+[data-theme="dark"] .src.抖音创意热点{background:#2b2e35;color:#dee2e6}
+[data-theme="dark"] .src.B站热门{background:#143042;color:#66d9ff}
+[data-theme="dark"] .src.少数派{background:#3d1c2b;color:#ffa8c8}
+[data-theme="dark"] .src.ProductHunt{background:#3a2616;color:#ffa94d}
+[data-theme="dark"] .src.MicroLaunch{background:#16352d;color:#63e6be}
+[data-theme="dark"] .src.Codrops{background:#2c2245;color:#b197fc}
+[data-theme="dark"] .src.Land-book{background:#3a1c2b;color:#ff8fb8}
+[data-theme="dark"] .src.SiteInspire{background:#152b3d;color:#74c0fc}
+[data-theme="dark"] .src.DEVCommunity{background:#2b2e35;color:#dee2e6}
+.rank{font-size:11px;color:var(--faint);font-weight:700;font-variant-numeric:tabular-nums}
+.star{margin-left:auto;border:0;background:transparent;color:var(--faint);cursor:pointer;font-size:18px;line-height:1;padding:2px 5px;border-radius:999px;transition:.15s}
+.star:hover{background:var(--accent-soft);color:var(--accent)}
+.star.on{color:var(--accent)}
+.title{font:700 16px/1.42 var(--serif);letter-spacing:.01em;word-break:break-word}
+.title:hover{color:var(--accent2)}
+.desc{font-size:12.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:40px}
+.meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--faint);margin-top:auto;padding-top:5px;border-top:1px dashed var(--line2)}
+.tag{background:var(--panel2);border:1px solid var(--line2);border-radius:999px;padding:2px 9px;color:var(--muted);font-weight:600}
+.tag.stars{color:var(--accent2);border-color:#ffe0c2;background:#fff8f1}
+[data-theme="dark"] .tag.stars{color:#ffd43b;border-color:#4a3a18;background:#2b2414}
+.boards{display:flex;gap:5px;flex-wrap:wrap}
+.board{font-size:10.5px;color:var(--accent2);background:var(--accent-soft);border-radius:999px;padding:2px 8px;font-weight:650}
+.title-zh{display:block}
+.orig{display:block;font-size:11.5px;font-weight:500;color:var(--faint);margin-top:2px;line-height:1.3}
+.trbtn{border:1px solid var(--line);background:var(--accent-soft);color:var(--accent2);border-radius:999px;font-size:10.5px;font-weight:700;padding:1px 8px;cursor:pointer;margin-left:5px;vertical-align:middle}
+.trbtn:hover{border-color:var(--accent)}
+.desc .zhline{display:block;color:var(--fg)}
+.desc .dgorig{display:block;color:var(--faint);font-size:11.5px;margin-top:2px}
+.trstatus{font-size:11.5px;color:var(--faint)}
+.empty{text-align:center;padding:70px 20px;color:var(--muted);font-family:var(--serif);font-size:16px}
+.more{text-align:center;margin-top:26px}
+footer{text-align:center;color:var(--faint);font-size:12px;margin-top:36px}
+footer a{color:var(--accent2)}
+
+/* 底部悬浮胶囊导航 · 与 1cat 同款 */
+.dock{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:4px;padding:6px;background:color-mix(in srgb, var(--panel) 92%, transparent);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:999px;box-shadow:0 8px 30px rgba(17,19,24,.14)}
+.dock button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12.5px;font-weight:650;padding:8px 15px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.16s;white-space:nowrap}
+.dock button:hover{color:var(--accent2);background:var(--accent-soft)}
+.dock button.on{background:var(--ink-pill);color:var(--ink-pill-fg)}
+.dock svg{width:15px;height:15px;flex:none}
+
+/* ===== 图鉴阅读模式 · 1cat atlas 同款双栏 ===== */
+body[data-view="atlas"] .digest,body[data-view="atlas"] .toolbar,body[data-view="atlas"] .quicksrc,body[data-view="atlas"] .section-head,body[data-view="atlas"] .filters,body[data-view="atlas"] .grid,body[data-view="atlas"] .more,body[data-view="atlas"] #empty{display:none!important}
+.atlas{display:none;max-width:1220px;margin:6px auto 0}
+body[data-view="atlas"] .atlas{display:block}
+.atlas-layout{display:grid;grid-template-columns:minmax(320px,420px) 1fr;gap:42px;align-items:start}
+@media(max-width:920px){.atlas-layout{grid-template-columns:1fr;gap:24px}}
+.atlas-stage{position:relative;padding:34px 12px 22px;border-radius:24px;background:radial-gradient(ellipse at 50% 42%,#ffffff 0%,var(--panel2) 72%,transparent 100%);overflow:hidden}
+[data-theme="dark"] .atlas-stage{background:radial-gradient(ellipse at 50% 42%,var(--panel) 0%,var(--bg) 78%)}
+.atlas-stage::before,.atlas-stage::after{content:"";position:absolute;top:90px;width:150px;height:220px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);filter:blur(5px);opacity:.42;z-index:0}
+.atlas-stage::before{left:-56px;transform:rotate(-6deg)}
+.atlas-stage::after{right:-56px;transform:rotate(6deg)}
+.atlas-card{position:relative;z-index:1;width:272px;margin:0 auto;padding:9px;border-radius:18px;background:linear-gradient(135deg,#7ad7e8,#e0701c 38%,#6f5ce8 70%,#f2c14e);box-shadow:0 18px 42px rgba(17,19,24,.16),0 3px 10px rgba(17,19,24,.08)}
+.atlas-card-inner{border-radius:12px;overflow:hidden;background:#11151d;color:#f6f3ec}
+.atlas-card-top{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#0a0d13;font-size:10px;letter-spacing:.02em}
+.atlas-card-top .no{font-weight:800;color:#ffd8a8;font-variant-numeric:tabular-nums}
+.atlas-card-top .bo{color:#8a93a2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.atlas-card-top .st{margin-left:auto;color:#f2c14e;font-weight:700}
+.atlas-card-pic{aspect-ratio:1/1.12;background:linear-gradient(160deg,#0d2a3a,#123e50);overflow:hidden;position:relative}
+.atlas-card-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.atlas-card-foot{padding:11px 12px 13px;background:#10141c;border-top:1px solid #242a35}
+.atlas-card-foot .ct{font:700 14px/1.4 var(--serif);color:#fff;display:block}
+.atlas-card-foot .cd{font-size:10.5px;line-height:1.55;color:#a8b0be;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:5px;min-height:48px}
+.atlas-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.atlas-tags span{font-size:9.5px;font-weight:700;color:#ffc78f;background:rgba(224,112,28,.18);border:1px solid rgba(224,112,28,.32);border-radius:999px;padding:1px 7px}
+.atlas-card-foot .cl{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:10px;color:#8a93a2}
+.atlas-card-foot .cl a{color:#ffb46b;font-weight:700;margin-left:auto}
+.atlas-caption{text-align:center;font-size:12px;color:var(--muted);margin-top:16px;font-family:var(--serif)}
+.atlas-caption b{color:var(--fg)}
+.atlas-swatches{display:flex;justify-content:center;gap:8px;margin-top:12px}
+.atlas-swatches i{width:15px;height:15px;border-radius:50%;border:2px solid var(--panel);box-shadow:0 1px 4px rgba(17,19,24,.16);cursor:pointer;transition:.15s}
+.atlas-swatches i:hover{transform:scale(1.2)}
+.atlas-swatches i.on{outline:2px solid var(--accent);outline-offset:2px}
+.atlas-actions{display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:12px}
+.atlas-actions button{border:1px solid var(--line);background:var(--panel);color:var(--muted);font:inherit;font-size:11.5px;font-weight:650;padding:6px 12px;border-radius:999px;cursor:pointer;transition:.15s;display:inline-flex;align-items:center;gap:5px}
+.atlas-actions button:hover{border-color:var(--accent);color:var(--accent2)}
+.atlas-actions button.on{background:var(--ink-pill);border-color:var(--ink-pill);color:var(--ink-pill-fg)}
+.atlas-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.atlas-head h2{margin:0;font:700 32px/1.2 var(--serif);letter-spacing:.02em}
+.atlas-head .sub{font-size:12px;color:var(--muted);margin-top:5px}
+.atlas-pills{display:flex;gap:6px;flex-wrap:wrap}
+.atlas-pills button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:6px 13px;font-size:12px;font-weight:650;cursor:pointer;transition:.15s}
+.atlas-pills button.on{background:var(--ink-pill);border-color:var(--ink-pill);color:var(--ink-pill-fg)}
+.atlas-search{margin-top:16px;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 6px 5px 16px;box-shadow:0 1px 3px rgba(17,19,24,.03)}
+.atlas-search input{flex:1;border:0;background:transparent;color:var(--fg);font:inherit;font-size:13px;outline:none;min-width:120px}
+.atlas-search .btn{padding:7px 14px}
+.atlas-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.atlas-tabs button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer}
+.atlas-tabs button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent2)}
+.atlas-body{display:grid;grid-template-columns:142px 1fr;gap:14px;margin-top:16px}
+@media(max-width:640px){.atlas-body{grid-template-columns:1fr}}
+.atlas-strip{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:10px 8px;display:flex;flex-direction:column;gap:8px;max-height:520px;overflow:auto;box-shadow:var(--shadow)}
+.atlas-mini{border:1px solid var(--line2);border-radius:11px;overflow:hidden;cursor:pointer;background:var(--panel2);position:relative;transition:.15s}
+.atlas-mini:hover{border-color:var(--accent)}
+.atlas-mini.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.atlas-mini img{width:100%;aspect-ratio:1/1.05;object-fit:cover;display:block}
+.atlas-mini .mn{font-size:9.5px;text-align:center;padding:4px 3px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.atlas-mini .doton{position:absolute;right:6px;bottom:22px;width:7px;height:7px;border-radius:50%;background:var(--accent);display:none}
+.atlas-mini.on .doton{display:block}
+.atlas-table{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow);max-height:520px;overflow-y:auto}
+.atlas-row{display:grid;grid-template-columns:58px 1fr auto;gap:9px;align-items:center;padding:9px 14px;cursor:pointer;border-bottom:1px solid var(--line2);transition:.12s}
+.atlas-row:last-child{border-bottom:0}
+.atlas-row:hover{background:var(--panel2)}
+.atlas-row.on{background:var(--accent-soft)}
+.atlas-row.on .an{color:var(--accent2)}
+.atlas-row .no{font:600 10.5px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--faint);font-variant-numeric:tabular-nums}
+.atlas-row .an{font-size:12.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.atlas-row .aa{font-size:10.5px;color:var(--faint);white-space:nowrap}
+.atlas-file{margin-top:22px;padding-top:18px;border-top:1px dashed var(--line)}
+.atlas-file .fh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.atlas-file h3{margin:0;font:700 20px/1.4 var(--serif)}
+.atlas-file .fn{font-size:11px;color:var(--accent2);font-weight:700}
+.atlas-file .fdesc{font-size:13px;color:var(--muted);margin:10px 0 14px;line-height:1.75}
+.atlas-file .fdesc .orig{display:block;margin-top:4px;color:var(--faint);font-size:11.5px}
+.atlas-info{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.atlas-info div{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:8px 12px;font-size:11.5px;color:var(--muted)}
+.atlas-info div b{display:block;color:var(--fg);font-size:12.5px;margin-top:2px}
+.atlas-file .factions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.atlas-empty{padding:48px 20px;text-align:center;color:var(--muted);font-family:var(--serif)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="none">
+          <path d="M9 17 8 7l8 5a13 13 0 0 1 8 0l8-5-1 10" fill="#e0701c" stroke="#141311" stroke-width="1.6" stroke-linejoin="round"/>
+          <ellipse cx="20" cy="23" rx="12" ry="10.5" fill="#fff3e8" stroke="#141311" stroke-width="1.6"/>
+          <circle cx="15.5" cy="22" r="1.6" fill="#141311"/><circle cx="24.5" cy="22" r="1.6" fill="#141311"/>
+          <path d="m18.6 25.8 1.4 1.2 1.4-1.2" stroke="#e0701c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M7 24h4M7 27h4M29 24h4M29 27h4" stroke="#141311" stroke-width="1.2" stroke-linecap="round"/>
+          <path d="M30 8a9 9 0 0 1 4 7" stroke="#e0701c" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="2 2"/>
+        </svg>
+      </div>
+      <div><h1>Trend Radar · 有趣作品图鉴</h1><p>把各路榜单汇在一起，像翻图鉴一样发现有趣的东西</p></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <button class="btn primary" id="crawlBtn">↻ 立即抓取</button>
+    <button class="btn" id="drawerBtn">数据源</button>
+    <button class="btn" id="themeBtn" title="切换主题">◐</button>
+  </header>
+
+  <section class="digest" id="digest">
+    <div class="digest-head">
+      <h2><i class="sun"></i>今日更新 <span class="digest-date" id="digestDate"></span></h2>
+      <span class="digest-summary" id="digestSummary">正在读取今日更新…</span>
+      <button class="btn" id="todayBtn">只看今日新增</button>
+      <button class="btn" id="openAtlasBtn">✦ 翻开图鉴卡</button>
+    </div>
+    <div class="digest-runs" id="digestRuns"></div>
+    <div class="hlrow" id="hlRow"></div>
+  </section>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="toolbar">
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--faint)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" placeholder="搜产品名、简介、AI 工具… 例如 voice、数字人、Claude Code" autocomplete="off">
+    </div>
+    <button class="btn" id="submitLinkBtn" title="贴一个或一批网址，自动抓标题简介并收录">＋ 收录链接</button>
+    <button class="btn" id="filterToggleBtn">▾ 筛选来源 / 玩法</button>
+    <span id="activeFilters"></span>
+  </div>
+  <div class="quicksrc" id="quickSrc"></div>
+
+  <div class="filters" id="filters">
+    <div class="chips" id="sourceChips"></div>
+    <div class="chips tagchips" id="tagChips"></div>
+    <div class="controls">
+      <select id="boardSel"><option value="">全部榜单</option></select>
+      <select id="toolSel"><option value="">全部工具</option></select>
+      <label class="toggle"><input type="checkbox" id="showZh" checked> 中文译文</label>
+      <label class="toggle"><input type="checkbox" id="favOnly"> 只看收藏</label>
+      <span class="trstatus" id="trStatus"></span>
+    </div>
+  </div>
+
+  <div class="section-head">
+    <h2 id="sectionTitle">全部有趣作品</h2>
+    <span class="sub" id="resultMeta"></span>
+    <div class="right"><select id="sortSel">
+      <option value="smart">综合推荐</option>
+      <option value="points">热度 / 点数</option>
+      <option value="new">最近收录</option>
+      <option value="title">名称 A–Z</option>
+    </select></div>
+  </div>
+
+  <div class="drawer" id="drawer">
+    <h3>数据源抓取状态（最近 24 次）</h3>
+    <div class="loggrid" id="loggrid"></div>
+  </div>
+
+  <section class="atlas" id="atlas">
+    <div class="atlas-layout">
+      <div class="atlas-stage">
+        <div class="atlas-card" id="atlasCard"></div>
+        <div class="atlas-caption" id="atlasCaption"></div>
+        <div class="atlas-swatches" id="atlasSwatches"></div>
+        <div class="atlas-actions">
+          <button id="atlasPrev">← 上一张</button>
+          <button id="atlasRandom">✦ 随手一张</button>
+          <button id="atlasAuto">▷ 自动翻阅</button>
+          <button id="atlasFav">☆ 收藏</button>
+        </div>
+      </div>
+      <div class="atlas-main">
+        <div class="atlas-head">
+          <div>
+            <h2 id="atlasTitle">作品图鉴</h2>
+            <div class="sub" id="atlasSub"></div>
+          </div>
+          <div class="atlas-pills">
+            <button class="on" data-scope="all">全部图鉴</button>
+            <button data-scope="fav">我的收藏册</button>
+            <button id="atlasBackGrid">▦ 回到卡片墙</button>
+          </div>
+        </div>
+        <div class="atlas-search">
+          <input id="atlasQ" placeholder="搜编号、作品名、简介…" autocomplete="off">
+          <button class="btn" id="atlasShuffle">随手一张</button>
+        </div>
+        <div class="atlas-tabs" id="atlasTabs"></div>
+        <div class="chips tagchips" id="atlasTagChips"></div>
+        <div class="atlas-body">
+          <div class="atlas-strip" id="atlasStrip"></div>
+          <div class="atlas-table" id="atlasTable"></div>
+        </div>
+        <div class="atlas-file" id="atlasFile"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" style="display:none">没有匹配的结果，换个词试试</div>
+  <div class="more"><button class="btn" id="moreBtn" style="display:none">加载更多</button></div>
+  <footer>数据来源均为各站公开页面 · 仅本地保存 · <a href="https://vibetrend.dev/trending/month" target="_blank" rel="noopener">VibeTrend 月度榜</a> 等</footer>
+</div>
+
+<nav class="dock" aria-label="快捷导航">
+  <button id="dockAtlas" title="翻开作品图鉴卡"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="11" r="3"/><path d="M8 17h8"/></svg>图鉴卡</button>
+  <button id="dockHome" class="on" title="回到卡片墙"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/></svg>卡片墙</button>
+  <button id="dockFav" title="只看收藏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.1 6.6 19.9l1-6.1L3.2 9.5l6.1-.9z"/></svg>我的收藏</button>
+  <button id="dockSrc" title="数据源状态"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>数据源</button>
+  <button id="dockTheme" title="切换明暗主题"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>换主题</button>
+</nav>
+
+<script>
+const $ = s => document.querySelector(s);
+const SRC_ORDER = ["VibeTrend","LibTV","Vibfolio","Awesome Vibe Sites","ThreeJS AI","观猹","AI 独立制造所","造梦橱窗","有趣网址之家","W3Cay","Uneed","Fazier","TinyLaunch","BetaList","GitHub Trending","GitTrend","Trendshift","RepoTrending","OSSbeat","GitNova","Terminal Trove","HelloGitHub","开源榜","Show HN","AIHOT","AI/TLDR","AIBase","小众软件","Awwwards","One Page Love","Site in One","Lobsters","GitHub 高星","Horizon 每日简报","有趣图鉴","不可不玩目录","Unwind Kit","随手收录"];
+let state = { q:"", source:"", board:"", tool:"", tag:"", since:"", sort:"smart", fav:false, showZh:true, limit:60, offset:0, total:0, stats:null, digest:null, tr:{}, tried:new Set(), trErr:"", view:"grid", atlasItems:[], atlasIdx:0, atlasScope:"all", atlasBoard:"", atlasQ:"", atlasTimer:null };
+let timer = null;
+let loading = false;
+
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function srcKey(s){return (s||"").replace(/[^A-Za-z0-9]/g,"");}
+
+function qs(){
+  const p = new URLSearchParams();
+  if(state.q) p.set("q",state.q);
+  if(state.source) p.set("source",state.source);
+  if(state.board) p.set("board",state.board);
+  if(state.tool) p.set("tool",state.tool);
+  if(state.tag) p.set("tag",state.tag);
+  if(state.since) p.set("since",state.since);
+  if(state.fav) p.set("bookmarked","1");
+  p.set("sort",state.sort);
+  p.set("limit",state.limit);
+  p.set("offset",state.offset);
+  return p.toString();
+}
+
+async function loadStats(){
+  const r = await fetch("/api/stats"); const s = await r.json(); state.stats = s;
+  const d = new Date();
+  $("#stats").innerHTML = `<div class="pill">收录 <b>${s.total.toLocaleString()}</b> 条 · <b>${s.sources}</b> 个来源</div>` + (s.bookmarks?`<div class="pill">收藏 <b>${s.bookmarks}</b></div>`:"");
+  syncFilterUI();
+  const counts = {};
+  for(const log of s.logs){ if(log.status==="ok" && !counts[log.source]) counts[log.source]=log.count; }
+  const sources = (s.source_names||[]).slice().sort((a,b)=>{
+    const ia=SRC_ORDER.indexOf(a), ib=SRC_ORDER.indexOf(b);
+    return (ia<0?99:ia)-(ib<0?99:ib) || a.localeCompare(b);
+  });
+  $("#sourceChips").innerHTML = `<button class="chip" data-src="">全部</button>` + sources.map(k=>
+    `<button class="chip" data-src="${esc(k)}">${esc(k)}${counts[k]!=null?`<span>${counts[k]}</span>`:""}</button>`
+  ).join("");
+  const QUICK_SOURCES = ["VibeTrend","GitHub 主题发现","GitHub 新锐项目","MicroLaunch","Product Hunt","Codrops","有趣网址之家","开源榜"];
+  const quick = QUICK_SOURCES.filter(k=>sources.includes(k));
+  $("#quickSrc").innerHTML = `<span class="lbl">常用来源</span>` + quick.map(k=>
+    `<button class="chip" data-src="${esc(k)}">${esc(k)}</button>`
+  ).join("");
+  document.querySelectorAll("#sourceChips .chip,#quickSrc .chip").forEach(b=>{
+    b.classList.toggle("on", b.dataset.src===state.source);
+    b.onclick=()=>{
+      state.source = b.dataset.src; state.offset = 0; state.atlasIdx = 0;
+      syncSourceChips();
+      syncFilterUI();
+      state.view==="atlas" ? loadAtlas() : loadItems();
+    };
+  });
+  const tagList = s.tag_list || [];
+  const syncTagChips = () => document.querySelectorAll(".tchip").forEach(x=>x.classList.toggle("on", x.dataset.tag===state.tag));
+  for(const sel of ["#tagChips","#atlasTagChips"]){
+    const box = $(sel); if(!box) continue;
+    box.innerHTML = `<button class="tchip" data-tag="">✦ 全部玩法</button>` + tagList.map(t=>
+      `<button class="tchip" data-tag="${esc(t.tag)}"><i style="background:${esc(t.color)}"></i>${esc(t.tag)} <span>${t.n}</span></button>`
+    ).join("");
+    box.querySelectorAll(".tchip").forEach(b=>b.onclick=()=>{
+      state.tag = b.dataset.tag; state.offset = 0; state.atlasIdx = 0;
+      syncTagChips(); syncFilterUI();
+      state.view==="atlas" ? loadAtlas() : loadItems();
+    });
+  }
+  syncTagChips();
+  const curB = $("#boardSel").value, curT = $("#toolSel").value;
+  $("#boardSel").innerHTML = `<option value="">全部榜单</option>` + s.boards.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join("");
+  $("#toolSel").innerHTML = `<option value="">全部工具</option>` + s.tools.map(t=>`<option value="${esc(t.tool)}">${esc(t.tool)} (${t.n})</option>`).join("");
+  $("#boardSel").value = curB; $("#toolSel").value = curT;
+  $("#loggrid").innerHTML = s.logs.map(l=>`
+    <div class="logrow">
+      <div class="top"><span><i class="dot ${l.status==="ok"?"ok":"err"}"></i><b>${esc(l.source)}</b> · ${esc(l.board)}</span><span>${l.status==="ok"?l.count+" 条":"失败"}</span></div>
+      <div class="sub">${esc(l.finished_at.replace("T"," ").slice(0,19))}${l.message?" · "+esc(l.message):""}</div>
+    </div>`).join("") || `<div class="sub">暂无抓取记录</div>`;
+}
+
+function syncSourceChips(){
+  document.querySelectorAll("#sourceChips .chip,#quickSrc .chip").forEach(x=>x.classList.toggle("on", x.dataset.src===state.source));
+}
+
+/* 当前筛选状态与栏目名：让「我在看什么」始终清楚 */
+function syncFilterUI(){
+  const chips = [];
+  if(state.since) chips.push({k:"since", label:"今日新增"});
+  if(state.source) chips.push({k:"source", label:state.source});
+  if(state.tag) chips.push({k:"tag", label:"玩法 · "+state.tag});
+  if(state.board) chips.push({k:"board", label:"榜单 · "+state.board});
+  if(state.tool) chips.push({k:"tool", label:"工具 · "+state.tool});
+  if(state.q) chips.push({k:"q", label:"搜索 · "+state.q});
+  if(state.fav) chips.push({k:"fav", label:"我的收藏"});
+  $("#activeFilters").innerHTML = chips.map(c=>`<button class="active-filter" data-clear="${c.k}" title="点此清除">${esc(c.label)} ×</button>`).join("");
+  $("#activeFilters").onclick = e => {
+    const b = e.target.closest("[data-clear]"); if(!b) return;
+    const k = b.dataset.clear;
+    if(k==="q"){ state.q=""; $("#q").value=""; }
+    else if(k==="fav"){ state.fav=false; $("#favOnly").checked=false; }
+    else state[k] = "";
+    if(k==="source") syncSourceChips();
+    if(k==="board") $("#boardSel").value = "";
+    if(k==="tool") $("#toolSel").value = "";
+    document.querySelectorAll(".tchip").forEach(x=>x.classList.toggle("on", x.dataset.tag===(k==="tag"?"":state.tag)));
+    state.offset = 0; syncFilterUI(); loadItems();
+  };
+  $("#sectionTitle").textContent = state.fav ? "我的收藏" : (state.since ? "今日新增作品" : (state.source || (state.tag ? "玩法 · "+state.tag : (state.q ? "搜索结果" : "全部有趣作品"))));
+  $("#filterToggleBtn").textContent = chips.length ? `▾ 筛选 · ${chips.length} 项` : "▾ 筛选来源 / 玩法";
+  $("#todayBtn").classList.toggle("on", !!state.since && state.since===(state.digest?.date||""));
+}
+
+/* 今日更新：最近采集源 + 跨来源看点，首屏第一时间给出重点 */
+function renderDigest(){
+  const d = state.digest; if(!d) return;
+  $("#digestDate").textContent = (d.date||"").slice(5).replace("-","月")+"日";
+  $("#digestSummary").innerHTML = `今日新收录 <b>+${Number(d.today||0).toLocaleString()}</b> 条 · 覆盖 <b>${state.stats?.sources||"—"}</b> 个来源`;
+  const runs = (d.recent_runs||[]).slice(0,8);
+  $("#digestRuns").innerHTML = `<span class="lbl">刚刚采集</span>` + runs.map(r=>
+    `<button class="runpill" data-src="${esc(r.source)}" title="${esc(r.board)} · ${esc((r.finished_at||"").replace("T"," ").slice(0,16))}">${esc(r.source)}<b>+${r.count}</b></button>`
+  ).join("") + (runs.length?`<span>· 点来源直接看</span>`:"");
+  $("#digestRuns").onclick = e => {
+    const b = e.target.closest(".runpill"); if(!b) return;
+    state.source = state.source===b.dataset.src ? "" : b.dataset.src;
+    state.since = ""; state.offset = 0;
+    syncSourceChips(); syncFilterUI(); loadItems();
+    $("#sectionTitle").scrollIntoView({block:"start",behavior:"smooth"});
+  };
+  $("#hlRow").innerHTML = (d.highlights||[]).map(it=>{
+    const img = it.image ? esc(it.image) : `/api/thumb?id=${encodeURIComponent(it.id)}`;
+    const zh = state.tr[it.id+"|t"] || it.title_zh || "";
+    const title = state.showZh && zh ? zh : it.title;
+    const metric = it.stars ? "★ "+esc(it.stars) : (it.points>0 ? "▲ "+Number(it.points).toLocaleString() : "");
+    return `<a class="hlcard" href="${esc(it.url)}" target="_blank" rel="noopener" title="${esc(it.title)}">
+      <span class="hlimg"><img src="${img}" data-id="${esc(it.id)}" loading="lazy" alt=""></span>
+      <span class="hlbody"><span class="hlsrc">${esc(it.source)}</span><span class="hltitle">${esc(title)}</span>${metric?`<span class="hlmeta">${metric}</span>`:""}</span>
+    </a>`;
+  }).join("");
+  $("#hlRow").querySelectorAll("img").forEach(img=>{
+    img.onerror = () => { if(!(img.getAttribute("src")||"").startsWith("/api/thumb")) img.setAttribute("src","/api/thumb?id="+encodeURIComponent(img.dataset.id)); };
+  });
+}
+async function loadDigest(){
+  try{
+    const r = await fetch("/api/digest"); state.digest = await r.json();
+    renderDigest(); syncFilterUI();
+  }catch(e){ $("#digestSummary").textContent = "今日更新读取失败"; }
+}
+
+const BOARD_ORDER = ["本月榜","本周榜","今日榜","上升榜","AI 作品墙","AI 产品","Vibe 精选","3D 网站","创意编程","开源项目","WebGL 游戏","整站 Prompt","作品榜","每日之星","每日趣站","有趣周刊","奇趣榜","每日新品","产品发布","今日初创","今日发布","每日简报","本周新作","每日精选","技术分享","月刊精选","今日热榜","本周热榜","今日增速","实时增速","今日趋势","AI Agent 追踪","命令行新工具","单页设计","AI 网站模板","热点榜","全部动态","每日最佳","每日展示","每日发现","高星新作","Horizon 精选","新锐开源","今日热门开源","7 日飙升","30 日趋势","AI 开源榜","Star 总榜","1cat 同类精选","全部收录","趣味网站精选","解压小玩具"];
+const CN_RE = /[\u4e00-\u9fff]/;
+function isEn(t){ t=(t||"").trim(); return t.length>=4 && (t.match(CN_RE)||[]).length/t.length < 0.15; }
+function boardBadges(boards){
+  if(!boards) return "";
+  return boards.split("|").map(x=>{
+    const [b,r] = x.split("#");
+    const short = (b||"").replace("VibeTrend·","");
+    return {b:short, r};
+  }).sort((a,b)=>{
+    const ia=BOARD_ORDER.indexOf(a.b), ib=BOARD_ORDER.indexOf(b.b);
+    return (ia<0?99:ia)-(ib<0?99:ib);
+  })
+    .map(x=>`<span class="board">${esc(x.b)}${x.r?" #"+esc(x.r):""}</span>`).join("");
+}
+
+function cardHTML(it){
+  const bmap = {};
+  (it.boards||"").split("|").forEach(x=>{ const [b,r]=x.split("#"); if(b) bmap[b]=Number(r)||9999; });
+  const rank = bmap["本月榜"] || bmap["本周榜"] || bmap["今日榜"] || bmap["上升榜"] || it.points || 0;
+  const thumbSrc = it.image ? esc(it.image) : `/api/thumb?id=${encodeURIComponent(it.id)}`;
+  const thumb = `<div class="thumb"><a href="${esc(it.url)}" target="_blank" rel="noopener"><img src="${thumbSrc}" data-id="${esc(it.id)}" loading="lazy" alt=""></a>${rank?`<span class="rankbig">#${rank>0?rank:""}</span>`:""}</div>`;
+  const tagColors = (state.stats && state.stats.tag_list) ? Object.fromEntries(state.stats.tag_list.map(t=>[t.tag,t.color])) : {};
+  const tagPills = (it.tags||[]).map(t=>`<button class="tagchip" data-tag="${esc(t)}"><i style="background:${esc(tagColors[t]||"#e0701c")}"></i>${esc(t)}</button>`).join("");
+  const badges = tagPills + (it.tool?`<span class="tag">${esc(it.tool)}</span>`:"")
+    + (it.stars?`<span class="tag stars">★ ${esc(it.stars)}</span>`:"")
+    + (it.points>0?`<span class="tag">▲ ${it.points.toLocaleString()}</span>`:"")
+    + (it.date?`<span>${esc(it.date)}</span>`:"");
+  const zhTitle = state.tr[it.id+"|t"] || it.title_zh || "";
+  const zhDesc = state.tr[it.id+"|d"] || "";
+  const titleHTML = (state.showZh && zhTitle)
+    ? `${esc(zhTitle)}<span class="orig">${esc(it.title)}</span>`
+    : esc(it.title);
+  const trBtn = (state.showZh && isEn(it.title) && !zhTitle)
+    ? `<button class="trbtn" data-tr="t" data-id="${esc(it.id)}" title="翻译成中文">译</button>` : "";
+  const descRaw = it.description || "点击查看项目详情";
+  const descHTML = (state.showZh && zhDesc)
+    ? `<span class="zhline">${esc(zhDesc)}</span><span class="dgorig">${esc(descRaw)}</span>`
+    : esc(descRaw);
+  const descBtn = (state.showZh && isEn(descRaw) && !zhDesc && descRaw !== "点击查看项目详情")
+    ? `<button class="trbtn" data-tr="d" data-id="${esc(it.id)}" title="翻译简介">译简介</button>` : "";
+  return `<article class="card">
+    ${thumb}
+    <div class="cardbody">
+      <div class="cardtop">
+        <span class="src ${srcKey(it.source)}">${esc(it.source)}</span>
+        ${rank?`<span class="rank">#${rank>0?rank:""}</span>`:""}
+        <button class="trbtn atlas-open" data-id="${esc(it.id)}" title="翻开这张图鉴卡">✦ 翻卡</button>
+        <button class="star ${it.bookmarked?"on":""}" data-id="${esc(it.id)}" data-on="${it.bookmarked?1:0}" title="收藏">${it.bookmarked?"★":"☆"}</button>
+      </div>
+      <a class="title" href="${esc(it.url)}" target="_blank" rel="noopener">${titleHTML}${trBtn}</a>
+      <div class="desc">${descHTML}${descBtn}</div>
+      <div class="meta">${badges}</div>
+      ${it.boards?`<div class="boards">${boardBadges(it.boards)}</div>`:""}
+    </div>
+  </article>`;
+}
+
+function updateStatus(){
+  $("#trStatus").textContent = state.trErr ? "译文：" + state.trErr : (Object.keys(state.tr).length ? `已译 ${Object.keys(state.tr).length} 条` : "");
+}
+
+async function requestTranslate(pairs){
+  if(!pairs.length) return {};
+  try{
+    const r = await fetch("/api/translate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({items:pairs})});
+    const d = await r.json();
+    state.trErr = d.error || "";
+    Object.assign(state.tr, d.translations||{});
+    updateStatus();
+    return d.translations||{};
+  }catch(e){ state.trErr = "翻译服务暂不可用"; updateStatus(); return {}; }
+}
+
+async function autoTranslate(items){
+  if(!state.showZh || state.trErr.includes("额度")) return;
+  const pairs = [];
+  for(const it of items){
+    const dk = it.id+"|d", dt = (it.description||"").slice(0,150);
+    if(dt && isEn(dt) && !state.tr[dk] && !state.tried.has(dk)){
+      state.tried.add(dk); pairs.push({id:dk, text:dt});
+    }
+    const tk = it.id+"|t";
+    if(isEn(it.title) && (it.title.includes(" ") || it.title.length>=12) && !state.tr[tk] && !it.title_zh && !state.tried.has(tk)){
+      state.tried.add(tk); pairs.push({id:tk, text:it.title.slice(0,150)});
+    }
+    if(pairs.length>=24) break;
+  }
+  if(!pairs.length) return;
+  await requestTranslate(pairs);
+  if(state.view==="atlas") renderAtlas(); else { renderPage(); renderDigest(); }
+}
+
+function renderPage(){
+  const items = state.pageItems || [];
+  $("#grid").innerHTML = items.map(cardHTML).join("");
+  $("#empty").style.display = items.length ? "none" : (state.offset===0 ? "block" : "none");
+  updateStatus();
+}
+
+async function loadItems(append=false){
+  if(loading) return;
+  loading = true;
+  if(!append){ $("#grid").innerHTML = ""; state.offset = 0; state.pageItems = []; }
+  try{
+    const r = await fetch("/api/items?"+qs()); const d = await r.json();
+    state.total = d.total;
+    state.pageItems = append ? (state.pageItems||[]).concat(d.items) : d.items;
+    renderPage();
+    $("#resultMeta").textContent = `共 ${d.total.toLocaleString()} 条 · 已显示 ${state.offset + d.items.length}`;
+    $("#moreBtn").style.display = (state.offset + d.items.length < d.total) ? "inline-flex" : "none";
+    autoTranslate(d.items);
+  }catch(e){ $("#empty").textContent="加载失败: "+e.message; $("#empty").style.display="block"; }
+  loading = false;
+}
+
+// 外链图片失效时回退到本地 OG/favicon/SVG 封面
+$("#grid").addEventListener("error", e=>{
+  const img = e.target;
+  if(!img || img.tagName!=="IMG" || !img.dataset.id) return;
+  const src = img.getAttribute("src") || "";
+  if(!src.startsWith("/api/thumb")){
+    img.setAttribute("src", "/api/thumb?id="+encodeURIComponent(img.dataset.id));
+  }else{
+    const box = img.closest(".thumb");
+    if(box) box.style.display = "none";
+  }
+}, true);
+
+$("#grid").addEventListener("click", async e=>{
+  const tc = e.target.closest(".tagchip");
+  if(tc){
+    state.tag = state.tag===tc.dataset.tag ? "" : tc.dataset.tag;
+    state.offset = 0;
+    document.querySelectorAll(".tchip").forEach(x=>x.classList.toggle("on", x.dataset.tag===state.tag));
+    syncFilterUI(); loadItems();
+    return;
+  }
+  const ao = e.target.closest(".atlas-open");
+  if(ao){
+    state.atlasFocusId = ao.dataset.id;
+    setView("atlas");
+    return;
+  }
+  const trb = e.target.closest(".trbtn");
+  if(trb){
+    const id = trb.dataset.id, kind = trb.dataset.tr;
+    const it = (state.pageItems||[]).find(x=>x.id===id);
+    if(!it) return;
+    trb.textContent="…"; trb.disabled=true;
+    const text = kind==="t" ? it.title.slice(0,200) : (it.description||"").slice(0,170);
+    await requestTranslate([{id:id+"|"+kind, text}]);
+    renderPage();
+    return;
+  }
+  const st = e.target.closest(".star");
+  if(st){
+    const on = st.dataset.on==="1"?0:1;
+    await fetch("/api/bookmark",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:st.dataset.id,bookmarked:!!on})});
+    const it = (state.pageItems||[]).find(x=>x.id===st.dataset.id);
+    if(it) it.bookmarked = on;
+    st.dataset.on=on; st.classList.toggle("on",!!on); st.textContent=on?"★":"☆"; loadStats();
+  }
+});
+
+function banner(msg, cls=""){
+  const el = $("#banner"); el.textContent = msg; el.className = "banner show "+cls;
+  if(cls!=="sticky") setTimeout(()=>{ if(!state.crawling) el.className="banner"; }, 6000);
+}
+
+$("#submitLinkBtn").onclick = async () => {
+  const raw = prompt("贴一个或一批有趣网站的链接（可整段粘贴，自动识别所有 http 链接）：", "https://");
+  if(!raw) return;
+  const urls = [...new Set((raw.match(/https?:\/\/[^\s<>"'，。；]+/g)||[]).map(u=>u.replace(/[),.!?]+$/, "")))];
+  if(!urls.length){ banner("没有识别到有效链接"); return; }
+  banner(`正在收录 ${urls.length} 个链接…`, "sticky");
+  let ok = 0;
+  for(const u of urls){
+    try{
+      const r = await fetch("/api/submit", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:u})});
+      const d = await r.json();
+      if(d.ok) ok++;
+    }catch(e){}
+  }
+  await loadStats();
+  state.source=""; state.tag=""; state.q=""; state.since=""; $("#q").value="";
+  document.querySelectorAll(".tchip").forEach(b=>b.classList.toggle("on", b.dataset.tag===""));
+  syncFilterUI(); await loadItems();
+  banner(`已收录 ${ok}/${urls.length} 个链接，可在「随手收录」来源或图鉴里找到`);
+};
+$("#filterToggleBtn").onclick = () => {
+  const on = $("#filters").classList.toggle("show");
+  syncFilterUI();
+  if(on) $("#filterToggleBtn").textContent = "▴ 收起筛选";
+};
+$("#todayBtn").onclick = () => {
+  const today = state.digest?.date || "";
+  if(!today) return;
+  state.since = state.since ? "" : today;
+  state.offset = 0;
+  syncFilterUI(); loadItems();
+  $("#sectionTitle").scrollIntoView({block:"start",behavior:"smooth"});
+};
+$("#q").oninput = e => { state.q = e.target.value.trim(); state.offset=0; syncFilterUI(); clearTimeout(timer); timer=setTimeout(()=>loadItems(),260); };
+$("#boardSel").onchange = e => { state.board=e.target.value; state.offset=0; syncFilterUI(); loadItems(); };
+$("#toolSel").onchange = e => { state.tool=e.target.value; state.offset=0; syncFilterUI(); loadItems(); };
+$("#sortSel").onchange = e => { state.sort=e.target.value; state.offset=0; loadItems(); };
+function syncDock(){
+  $("#dockHome").classList.toggle("on", state.view==="grid" && !state.fav);
+  $("#dockFav").classList.toggle("on", state.view==="grid" && state.fav);
+  $("#dockAtlas").classList.toggle("on", state.view==="atlas");
+}
+$("#favOnly").onchange = e => {
+  state.fav=e.target.checked; state.offset=0; state.atlasIdx=0;
+  if(state.view==="atlas"){ state.atlasScope=state.fav?"fav":"all"; syncDock(); loadAtlas(); }
+  else { syncDock(); syncFilterUI(); loadItems(); }
+};
+$("#showZh").onchange = e => {
+  state.showZh=e.target.checked;
+  if(state.view==="atlas"){ renderAtlas(); if(state.showZh) autoTranslate(state.atlasItems||[]); }
+  else { renderPage(); if(state.showZh) autoTranslate(state.pageItems||[]); }
+};
+$("#moreBtn").onclick = () => { state.offset += state.limit; loadItems(true); };
+$("#drawerBtn").onclick = () => { const on=$("#drawer").classList.toggle("show"); $("#dockSrc").classList.toggle("on", on); };
+$("#dockHome").onclick = () => {
+  state.q=""; $("#q").value=""; state.source=""; state.board=""; state.tool=""; state.tag=""; state.since=""; state.fav=false;
+  $("#boardSel").value=""; $("#toolSel").value=""; $("#favOnly").checked=false;
+  syncSourceChips();
+  document.querySelectorAll(".tchip").forEach(b=>b.classList.toggle("on", b.dataset.tag===""));
+  state.offset=0; syncDock(); syncFilterUI();
+  if(state.view==="atlas") setView("grid"); else loadItems();
+  window.scrollTo({top:0,behavior:"smooth"});
+};
+$("#dockFav").onclick = () => { $("#favOnly").checked=!$("#favOnly").checked; $("#favOnly").dispatchEvent(new Event("change")); };
+$("#dockSrc").onclick = () => $("#drawerBtn").click();
+$("#dockTheme").onclick = () => $("#themeBtn").click();
+$("#themeBtn").onclick = () => {
+  const t = document.documentElement.dataset.theme;
+  document.documentElement.dataset.theme = t==="dark" ? "light" : "dark";
+  localStorage.setItem("radar-theme", document.documentElement.dataset.theme);
+};
+if(localStorage.getItem("radar-theme")==="dark") document.documentElement.dataset.theme="dark";
+
+$("#crawlBtn").onclick = async () => {
+  const btn = $("#crawlBtn"); btn.disabled = true; btn.innerHTML = `<span class="spin">↻</span> 抓取中…`;
+  banner("正在抓取各榜单公开页面，通常需要 10–25 秒…", "sticky");
+  try{
+    await fetch("/api/crawl",{method:"POST"});
+    const t0 = Date.now();
+    while(Date.now()-t0 < 180000){
+      await new Promise(r=>setTimeout(r,2500));
+      const s = await (await fetch("/api/crawl/status")).json();
+      if(!s.running){
+        state.crawling=false;
+        banner(s.last_result?.status==="ok" ? `抓取完成，当前共 ${s.last_result.total} 条收录` : "抓取完成，部分源可能有异常，点「数据源」查看", "");
+        await loadStats(); await loadDigest(); await loadItems();
+        break;
+      }
+    }
+  }catch(e){ banner("抓取请求失败: "+e.message); }
+  btn.disabled = false; btn.textContent = "↻ 立即抓取";
+};
+
+/* ===== 图鉴阅读模式 · 1cat atlas 同款 ===== */
+const SWATCH = ["#e0701c","#4c6ef5","#0ca678","#d6336c","#7048e8","#1c7ed6","#e8590c","#f2c14e"];
+const atlasNo = i => "#" + String(i+1).padStart(5,"0");
+function atlasRankOf(it){
+  const bmap={}; (it.boards||"").split("|").forEach(x=>{const [b,r]=x.split("#"); if(b) bmap[b]=Number(r)||9999;});
+  return bmap["本月榜"] || bmap["本周榜"] || bmap["今日榜"] || bmap["上升榜"] || 0;
+}
+function atlasBoardShort(it){
+  return (it.boards||"").split("|")[0].split("#")[0].replace("VibeTrend·","") || it.source || "";
+}
+function atlasFiltered(){
+  let list = state.atlasItems;
+  if(state.atlasScope==="fav") list = list.filter(x=>x.bookmarked);
+  if(state.atlasBoard) list = list.filter(x=>(x.boards||"").includes(state.atlasBoard+"#") || x.source===state.atlasBoard);
+  if(state.atlasQ){
+    const q=state.atlasQ.toLowerCase();
+    list=list.filter(x=>((x.title||"")+" "+(state.tr[x.id+"|t"]||"")+" "+(x.description||"")+" "+(x.tool||"")+" "+(x.source||"")).toLowerCase().includes(q));
+  }
+  return list;
+}
+function atlasCardHTML(it,no){
+  const thumb = it.image ? esc(it.image) : `/api/thumb?id=${encodeURIComponent(it.id)}`;
+  const rank = atlasRankOf(it);
+  const zhT = state.tr[it.id+"|t"] || it.title_zh || "";
+  const zhD = state.tr[it.id+"|d"] || "";
+  const title = state.showZh && zhT ? zhT : it.title;
+  const desc = state.showZh && zhD ? zhD : (it.description || "点击查看项目详情");
+  return `<div class="atlas-card-top"><span class="no">${no}</span><span class="bo">${esc(it.source)}${rank?" · #"+rank:""}</span><span class="st">${it.stars?"★ "+esc(it.stars):(it.points>0?"▲ "+it.points:"")}</span></div>
+  <div class="atlas-card-pic"><img src="${thumb}" data-id="${esc(it.id)}" alt=""></div>
+  <div class="atlas-card-foot"><span class="ct">${esc(title)}</span><span class="cd">${esc(desc)}</span>
+  ${(it.tags||[]).length?`<div class="atlas-tags">${it.tags.map(t=>`<span>✦ ${esc(t)}</span>`).join("")}</div>`:""}
+  <div class="cl"><span>${esc(atlasBoardShort(it))}</span><span>${esc(it.tool||"")}</span><a href="${esc(it.url)}" target="_blank" rel="noopener">看原站 ↗</a></div></div>`;
+}
+function renderAtlas(){
+  const list = atlasFiltered();
+  if(!list.length){
+    $("#atlasCard").innerHTML = "";
+    $("#atlasCaption").innerHTML = "这张图鉴册还是空的，换个筛选试试";
+    $("#atlasStrip").innerHTML=""; $("#atlasTable").innerHTML=""; $("#atlasFile").innerHTML="";
+    $("#atlasSub").textContent = "0 张图鉴";
+    return;
+  }
+  if(state.atlasIdx>=list.length) state.atlasIdx=0;
+  const it=list[state.atlasIdx], no=atlasNo(state.atlasIdx);
+  const zhT = state.tr[it.id+"|t"] || it.title_zh || "";
+  const zhD = state.tr[it.id+"|d"] || "";
+  $("#atlasCard").innerHTML=atlasCardHTML(it,no);
+  $("#atlasCaption").innerHTML=`${no} · <b>${esc((state.showZh&&zhT)||it.title)}</b> · ${esc(it.source)}`;
+  const seen=[], srcs=[];
+  for(const x of state.atlasItems){ if(!seen.includes(x.source)){seen.push(x.source);srcs.push(x.source);} if(srcs.length>=8) break; }
+  $("#atlasSwatches").innerHTML=srcs.map((s,i)=>`<i class="${s===state.source?"on":""}" style="background:${SWATCH[i%SWATCH.length]}" title="${esc(s)}" data-src="${esc(s)}"></i>`).join("");
+  $("#atlasSwatches").querySelectorAll("i").forEach(el=>el.onclick=()=>{
+    state.source = state.source===el.dataset.src ? "" : el.dataset.src;
+    state.atlasBoard=""; state.atlasIdx=0;
+    syncSourceChips();
+    loadAtlas();
+  });
+  $("#atlasFav").textContent=(it.bookmarked?"★":"☆")+(it.bookmarked?" 已收藏":" 收藏");
+  $("#atlasFav").classList.toggle("on",!!it.bookmarked);
+  const start=Math.max(0,Math.min(state.atlasIdx-4, list.length-14));
+  $("#atlasStrip").innerHTML=list.slice(start,start+14).map((x,k)=>{
+    const idx=start+k, img=x.image?esc(x.image):`/api/thumb?id=${encodeURIComponent(x.id)}`;
+    return `<div class="atlas-mini ${idx===state.atlasIdx?"on":""}" data-i="${idx}" title="${esc(x.title)}"><img src="${img}" data-id="${esc(x.id)}" loading="lazy"><span class="doton"></span><div class="mn">${atlasNo(idx)}</div></div>`;
+  }).join("");
+  $("#atlasTable").innerHTML=list.map((x,k)=>{
+    const b=atlasBoardShort(x);
+    const tt=state.tr[x.id+"|t"]||x.title_zh||x.title;
+    return `<div class="atlas-row ${k===state.atlasIdx?"on":""}" data-i="${k}">
+      <span class="no">${atlasNo(k)}</span><span class="an">${esc(state.showZh?tt:x.title)}</span>
+      <span class="aa">${esc(b)}</span></div>`;
+  }).join("");
+  const rows=$("#atlasTable").querySelectorAll(".atlas-row");
+  if(rows[state.atlasIdx]) rows[state.atlasIdx].scrollIntoView({block:"nearest"});
+  const bmap={}; (it.boards||"").split("|").forEach(x=>{const [b,r]=x.split("#"); if(b) bmap[b]=r;});
+  const title = (state.showZh && zhT) ? `${esc(zhT)}<span class="orig">${esc(it.title)}</span>` : esc(it.title);
+  const desc = (state.showZh && zhD) ? `${esc(zhD)}<span class="orig">${esc(it.description||"")}</span>` : esc(it.description||"点击查看项目详情");
+  const trBtn = state.showZh && isEn(it.description||"") && !zhD && (it.description||"").length>10 ? `<button class="trbtn" data-tr="d" data-id="${esc(it.id)}">译简介</button>` : "";
+  $("#atlasFile").innerHTML=`
+    <div class="fh"><h3>${title}</h3><span class="fn">✦ ${no}${it.boards?" · "+esc(Object.keys(bmap).slice(0,2).join(" / ")):""}</span></div>
+    <div class="fdesc">${desc}${trBtn}</div>
+    <div class="atlas-info">
+      <div>来源<b>${esc(it.source)}</b></div>
+      <div>榜单名次<b>${it.boards?esc(Object.entries(bmap).slice(0,2).map(([b,r])=>b+(r?" #"+r:"")).join(" · ")):"—"}</b></div>
+      <div>玩法主题<b>${(it.tags||[]).map(t=>esc(t)).join(" · ")||"—"}</b></div>
+      <div>来源工具<b>${esc(it.tool||"—")}</b></div>
+      <div>热度 / 星数<b>${it.stars?"★ "+esc(it.stars):(it.points>0?"▲ "+it.points.toLocaleString():"—")}</b></div>
+      <div>收录日期<b>${esc(it.date||"—")}</b></div>
+    </div>
+    <div class="factions"><a class="btn primary" href="${esc(it.url)}" target="_blank" rel="noopener">打开原站 ↗</a><button class="btn" id="atlasFileFav">${it.bookmarked?"★ 已收藏":"☆ 收藏这张"}</button></div>`;
+  $("#atlasFileFav").onclick=()=>$("#atlasFav").click();
+  $("#atlasTitle").textContent = state.atlasScope==="fav" ? "我的收藏册" : (state.source || "作品图鉴");
+  $("#atlasSub").textContent = `${list.length.toLocaleString()} 张图鉴 · ${srcs.length} 个来源 · 当前 ${no}`;
+  const sc={}; for(const x of state.atlasItems) sc[x.source]=(sc[x.source]||0)+1;
+  const top=Object.entries(sc).sort((a,b)=>b[1]-a[1]).slice(0,10).map(x=>x[0]);
+  $("#atlasTabs").innerHTML=`<button class="${!state.atlasBoard?"on":""}" data-b="">全部来源</button>`+top.map(b=>`<button class="${state.atlasBoard===b?"on":""}" data-b="${esc(b)}">${esc(b)}</button>`).join("");
+  $("#atlasTabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{state.atlasBoard=b.dataset.b;state.atlasIdx=0;renderAtlas();});
+}
+function atlasPick(i, scroll=true){
+  const list=atlasFiltered(); if(!list.length) return;
+  state.atlasIdx=Math.max(0,Math.min(i,list.length-1));
+  renderAtlas();
+  if(scroll) $("#atlasCard").scrollIntoView({block:"nearest",behavior:"smooth"});
+}
+function atlasShuffle(){const n=atlasFiltered().length; if(n>1) atlasPick(Math.floor(Math.random()*n));}
+function stopAtlasAuto(){ if(state.atlasTimer){clearInterval(state.atlasTimer); state.atlasTimer=null;} $("#atlasAuto").classList.remove("on"); $("#atlasAuto").textContent="▷ 自动翻阅"; }
+function setView(v){
+  stopAtlasAuto();
+  state.view=v;
+  document.body.dataset.view=v;
+  $("#dockAtlas").classList.toggle("on",v==="atlas");
+  $("#dockHome").classList.toggle("on",v==="grid"&&!state.fav);
+  const u=new URL(location.href);
+  if(v==="atlas") u.searchParams.set("view","atlas"); else u.searchParams.delete("view");
+  history.replaceState(null,"",u.toString());
+  if(v==="atlas") loadAtlas(); else loadItems();
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+async function loadAtlas(){
+  const p=new URLSearchParams();
+  if(state.q) p.set("q",state.q);
+  if(state.source) p.set("source",state.source);
+  if(state.board) p.set("board",state.board);
+  if(state.tool) p.set("tool",state.tool);
+  if(state.tag) p.set("tag",state.tag);
+  if(state.fav||state.atlasScope==="fav") p.set("bookmarked","1");
+  p.set("sort",state.sort); p.set("limit",120);
+  try{
+    const r=await fetch("/api/items?"+p.toString()); const d=await r.json();
+    let items=d.items||[];
+    // 无筛选时按来源交错混编，图鉴册更丰富（对应 1cat 的多地区筛选）
+    if(!state.q && !state.source && !state.board && !state.tool && state.atlasScope!=="fav" && (state.stats?.source_names||[]).length){
+      const srcs=(state.stats.source_names||[]).slice(0,16);
+      const extra=await Promise.all(srcs.map(s=>
+        fetch("/api/items?"+new URLSearchParams({source:s,limit:10,sort:state.sort}).toString())
+          .then(x=>x.json()).then(x=>x.items||[]).catch(()=>[])
+      ));
+      const bysrc={};
+      for(const x of items) (bysrc[x.source]=bysrc[x.source]||[]).push(x);
+      const pools=Object.values(bysrc).concat(extra);
+      const seen=new Set(), merged=[]; let added=true;
+      while(added){ added=false;
+        for(const pool of pools){
+          while(pool.length && seen.has(pool[0].id)) pool.shift();
+          if(pool.length){ const x=pool.shift(); seen.add(x.id); merged.push(x); added=true; }
+        }
+      }
+      items=merged;
+    }
+    state.atlasItems=items; state.total=d.total; state.atlasIdx=0;
+    if(state.atlasFocusId){
+      const fi=state.atlasItems.findIndex(x=>x.id===state.atlasFocusId);
+      if(fi>=0) state.atlasIdx=fi;
+      state.atlasFocusId=null;
+    }
+    renderAtlas(); autoTranslate(state.atlasItems);
+  }catch(e){ $("#atlasCaption").textContent="加载失败: "+e.message; }
+}
+$("#openAtlasBtn").onclick=()=>setView("atlas");
+$("#dockAtlas").onclick=()=>setView(state.view==="atlas"?"grid":"atlas");
+$("#atlasBackGrid").onclick=()=>setView("grid");
+$("#atlasPrev").onclick=()=>atlasPick(state.atlasIdx-1);
+$("#atlasRandom").onclick=atlasShuffle;
+$("#atlasShuffle").onclick=atlasShuffle;
+$("#atlasAuto").onclick=()=>{
+  if(state.atlasTimer){stopAtlasAuto();return;}
+  $("#atlasAuto").classList.add("on"); $("#atlasAuto").textContent="▮ 停止翻阅";
+  state.atlasTimer=setInterval(()=>atlasPick(state.atlasIdx+1,false),4200);
+};
+$("#atlasFav").onclick=async()=>{
+  const it=atlasFiltered()[state.atlasIdx]; if(!it) return;
+  const on=it.bookmarked?0:1;
+  await fetch("/api/bookmark",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:it.id,bookmarked:!!on})});
+  it.bookmarked=on;
+  const g=(state.pageItems||[]).find(x=>x.id===it.id); if(g) g.bookmarked=on;
+  renderAtlas(); renderPage(); loadStats();
+};
+$("#atlasQ").oninput=e=>{state.atlasQ=e.target.value.trim().toLowerCase();state.atlasIdx=0;renderAtlas();};
+$("#atlasTable").onclick=e=>{const r=e.target.closest(".atlas-row"); if(r) atlasPick(Number(r.dataset.i),false);};
+$("#atlasStrip").onclick=e=>{const r=e.target.closest(".atlas-mini"); if(r) atlasPick(Number(r.dataset.i),false);};
+$("#atlasCard").addEventListener("error",e=>{
+  const img=e.target; if(!img||img.tagName!=="IMG"||!img.dataset.id) return;
+  const src=img.getAttribute("src")||"";
+  if(!src.startsWith("/api/thumb")) img.setAttribute("src","/api/thumb?id="+encodeURIComponent(img.dataset.id));
+},true);
+$("#atlasFile").onclick=async e=>{
+  const trb=e.target.closest(".trbtn"); if(!trb) return;
+  const it=atlasFiltered()[state.atlasIdx]; if(!it) return;
+  trb.textContent="…"; trb.disabled=true;
+  await requestTranslate([{id:it.id+"|d", text:(it.description||"").slice(0,170)}]);
+  renderAtlas();
+};
+document.querySelectorAll(".atlas-pills button[data-scope]").forEach(b=>b.onclick=()=>{
+  state.atlasScope=b.dataset.scope;
+  document.querySelectorAll(".atlas-pills button[data-scope]").forEach(x=>x.classList.toggle("on",x===b));
+  loadAtlas();
+});
+document.addEventListener("keydown",e=>{
+  if(state.view!=="atlas"||/INPUT|TEXTAREA|SELECT/.test((document.activeElement&&document.activeElement.tagName)||"")) return;
+  if(e.key==="ArrowRight") atlasPick(state.atlasIdx+1,false);
+  if(e.key==="ArrowLeft") atlasPick(state.atlasIdx-1,false);
+});
+
+// 支持 URL 直达筛选，例如 /?q=1cat 或 /?source=Horizon%20每日简报 或 /?view=atlas
+{
+  const u = new URLSearchParams(location.search);
+  if(u.has("q")){ state.q = u.get("q")||""; $("#q").value = state.q; }
+  if(u.has("source")) state.source = u.get("source")||"";
+  if(u.has("tag")) state.tag = u.get("tag")||"";
+  if(u.has("board")){ state.board = u.get("board")||""; }
+  if(u.has("since")){ state.since = u.get("since")||""; }
+  if(u.has("sort")){ state.sort = u.get("sort")||"smart"; $("#sortSel").value = state.sort; }
+  if(u.get("view")==="atlas"){ state.view="atlas"; document.body.dataset.view="atlas"; $("#dockAtlas").classList.add("on"); $("#dockHome").classList.remove("on"); }
+}
+(async () => {
+  await loadStats();
+  await loadDigest();
+  syncSourceChips();
+  if(state.tag) document.querySelectorAll(".tchip").forEach(b=>b.classList.toggle("on", b.dataset.tag===state.tag));
+  if(state.board) $("#boardSel").value=state.board;
+  syncFilterUI();
+  return state.view==="atlas" ? loadAtlas() : loadItems();
+})();
+</script>
+</body>
+</html>
