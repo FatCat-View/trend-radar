@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Trend Radar 本地服务：提供静态页面与查询/抓取 API。仅监听 127.0.0.1。"""
+"""Trend Radar 服务：提供静态页面与查询/抓取 API。默认仅监听 127.0.0.1，部署时按 PORT 绑定 0.0.0.0。"""
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import threading
+import time
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -18,8 +21,10 @@ import translate
 BASE = Path(__file__).resolve().parent
 STATIC = BASE / "static"
 DB_PATH = crawl.DB_PATH
-HOST = "127.0.0.1"
-PORT = 8765
+PORT = int(os.environ.get("PORT") or "8765")
+HOST = os.environ.get("HOST") or ("0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
+PUBLIC = os.environ.get("RADAR_PUBLIC") == "1"
+AUTO_DAEMON = os.environ.get("RADAR_AUTO") == "1"
 
 CRAWL_LOCK = threading.Lock()
 CRAWL_STATE = {"running": False, "last_result": None, "started_at": None}
@@ -454,6 +459,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         p = urlparse(self.path).path
         if p == "/api/crawl":
+            if PUBLIC:
+                self.send_json({"ok": False, "error": "公开演示站已关闭全量采集，数据由每日自动发现更新"}, 403)
+                return
             self.send_json(trigger_crawl())
             return
         if p == "/api/bookmark":
@@ -494,11 +502,33 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
 
+def _auto_discover_daemon() -> None:
+    """常驻部署时每天自动跑一次增量发现，无需外部定时任务。"""
+    import auto_collect
+
+    last_day = ""
+    while True:
+        if not last_day:
+            time.sleep(90)  # 先让 HTTP 服务稳定起来
+        else:
+            time.sleep(3600)
+        today = datetime.now().strftime("%Y-%m-%d")
+        if today == last_day:
+            continue
+        try:
+            auto_collect.main()
+            last_day = today
+        except Exception as exc:
+            print("auto discover failed:", exc, flush=True)
+
+
 if __name__ == "__main__":
     crawl.init_db()
     translate.init_translations()
+    if AUTO_DAEMON:
+        threading.Thread(target=_auto_discover_daemon, daemon=True).start()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
-    print(f"Trend Radar 已启动: http://{HOST}:{PORT}")
+    print(f"Trend Radar 已启动: http://{HOST}:{PORT}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
