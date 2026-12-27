@@ -1,316 +1,510 @@
-/*!
- * Cat Cursor — a chubby orange kitten replaces your pointer.
- * Web take on the visual style of brocketdesign/cat-cursor (desktop app, Swift/C#).
- * The small dot marks the exact click point. Self-contained, no dependencies.
- * Disable with ?catcursor=0 or CatCursor.disable().
+/* CatCursor — a catcursor-style pointer companion for the web.
+ * Self-contained (canvas 2D, no deps, no network). Behaviour modelled on the
+ * "cat chases the pointer" idea: the cat's paws stop just behind the pointer,
+ * it turns to face where it goes, walks, runs, sits, stretches, swats on click
+ * and naps when you leave it alone.
+ * API: CatCursor.enable() / .disable() / .setScale(0.6)
+ * URL: ?catcursor=0 turns it off permanently (localStorage).
  */
 (function () {
   'use strict';
+  if (window.__catCursorLoaded) return;
+  window.__catCursorLoaded = true;
 
-  var STORE_KEY = 'cc-enabled';
-  var root = document.documentElement;
-  if (window.__catCursor) return;
-  var qs = new URLSearchParams(location.search);
-  if (qs.get('catcursor') === '0' || qs.get('catcursor') === 'off') return;
-  try { if (localStorage.getItem(STORE_KEY) === 'off') return; } catch (e) {}
-  if (window.matchMedia && matchMedia('(hover: none), (pointer: coarse)').matches) return;
-  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var STORE = 'catcursor.enabled';
+  var reduce = false;
+  try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  var finePointer = true;
+  try { finePointer = !window.matchMedia || window.matchMedia('(pointer: fine)').matches; } catch (e) {}
+  var enabled = finePointer && !reduce;
+  try { if (window.localStorage.getItem(STORE) === '0') enabled = false; } catch (e) {}
+  try { if (/[?&]catcursor=0/.test(window.location.search)) enabled = false; } catch (e) {}
 
-  // viewBox 0 0 100 112 rendered at 68 x 76.16  => scale 0.68
-  var W = 68, H = 76.16;
-  var DOT_X = 17, DOT_Y = 99;                 // pointer hotspot in viewBox units
-  var HOT_X = DOT_X * 0.68, HOT_Y = DOT_Y * 0.68;
-  var TAIL_PATH = 'M67 88 C 80 88, 90 78, 90 64 C 90 46, 88 30, 84 16';
+  var S = 0.60;                       // local units -> CSS px
+  var TAU = Math.PI * 2;
+  var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+  var lerp = function (a, b, t) { return a + (b - a) * t; };
+  var approach = function (cur, target, rate, dt) { return cur + (target - cur) * (1 - Math.exp(-rate * dt)); };
+  var smooth = function (x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+  var rand = function (a, b) { return a + Math.random() * (b - a); };
+  var rot = function (x, y, r) { var c = Math.cos(r), s = Math.sin(r); return [x * c - y * s, x * s + y * c]; };
 
-  var CSS = "" +
-    "html.cc-on,html.cc-on *{cursor:none !important}" +
-    "#cc-cat{position:fixed;left:0;top:0;width:" + W + "px;height:" + H + "px;z-index:2147483000;pointer-events:none;" +
-      "opacity:0;transition:opacity .15s ease;will-change:transform}" +
-    "#cc-cat.cc-vis{opacity:1}" +
-    "#cc-cat .cc-bob{width:100%;height:100%;will-change:transform}" +
-    "#cc-cat svg{display:block;width:100%;height:100%;overflow:visible;transform-origin:50% 88%;" +
-      "filter:drop-shadow(0 2px 3px rgba(17,19,24,.16));animation:cc-breathe 3.6s ease-in-out infinite}" +
-    /* tail */
-    "#cc-cat .cc-tail{transform-box:view-box;transform-origin:67px 88px;animation:cc-tail 1.9s ease-in-out infinite}" +
-    "#cc-cat.cc-walk .cc-tail{animation-duration:.85s}" +
-    "#cc-cat.cc-hot .cc-tail{animation-duration:.5s}" +
-    "#cc-cat.cc-sleep .cc-tail{animation-duration:4s}" +
-    /* eyes */
-    "#cc-cat .cc-blink{transform-box:fill-box;transform-origin:50% 42%;animation:cc-blink 5.4s infinite}" +
-    "#cc-cat .cc-eyes{transform-box:fill-box;transform-origin:50% 50%;transition:transform .18s ease}" +
-    "#cc-cat.cc-hot .cc-eyes{transform:scale(1.06)}" +
-    "#cc-cat .cc-pupils{transform:translate(calc(var(--ex,0) * 1.5px),calc(var(--ey,0) * 1.2px))}" +
-    "#cc-cat .cc-eyes-shut{opacity:0}" +
-    "#cc-cat.cc-sleep .cc-eyes{opacity:0}" +
-    "#cc-cat.cc-sleep .cc-eyes-shut{opacity:1}" +
-    /* paws step while walking */
-    "#cc-cat .cc-paw-a,#cc-cat .cc-paw-b{transform-box:fill-box;transform-origin:center}" +
-    "#cc-cat.cc-walk .cc-paw-a{animation:cc-step .2s ease-in-out infinite}" +
-    "#cc-cat.cc-walk .cc-paw-b{animation:cc-step .2s ease-in-out infinite;animation-delay:-.1s}" +
-    /* ripple + stars on click */
-    "#cc-cat .cc-ripple{transform-box:fill-box;transform-origin:center;opacity:0}" +
-    "#cc-cat.cc-swat .cc-ripple{animation:cc-ripple .5s ease-out}" +
-    "#cc-cat .cc-stars{opacity:0}" +
-    "#cc-cat.cc-swat .cc-stars{animation:cc-stars .55s ease-out}" +
-    /* states on svg */
-    "#cc-cat.cc-shake svg{animation:cc-shake .26s ease-in-out}" +
-    "#cc-cat.cc-swat svg{animation:cc-squash .34s cubic-bezier(.3,.7,.4,1)}" +
-    /* meow bubble */
-    "#cc-cat .cc-meow{position:absolute;left:44px;top:-6px;padding:1px 7px 2px;border-radius:999px;background:#fff;" +
-      "border:1.5px solid #141311;color:#141311;font:700 10px/1.4 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;" +
-      "white-space:nowrap;opacity:0;transform:translateY(3px) scale(.8);transform-origin:0 100%}" +
-    "#cc-cat.cc-meow-on .cc-meow{animation:cc-meow .62s cubic-bezier(.3,1.4,.5,1)}" +
-    /* zzz */
-    "#cc-cat .cc-zzz{position:absolute;left:46px;top:-10px;width:24px;height:28px;opacity:0;transition:opacity .2s ease}" +
-    "#cc-cat.cc-sleep .cc-zzz{opacity:1}" +
-    "#cc-cat .cc-zzz i{position:absolute;left:4px;bottom:0;font:700 11px/1 Georgia,'Times New Roman',serif;color:#8a5a2b;font-style:normal}" +
-    "#cc-cat .cc-zzz i:nth-child(1){animation:cc-z 2.6s linear infinite}" +
-    "#cc-cat .cc-zzz i:nth-child(2){animation:cc-z 2.6s linear .85s infinite}" +
-    "#cc-cat .cc-zzz i:nth-child(3){animation:cc-z 2.6s linear 1.7s infinite}" +
-    "@keyframes cc-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.028)}}" +
-    "@keyframes cc-tail{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(9deg)}}" +
-    "@keyframes cc-blink{0%,94%,100%{transform:scaleY(1)}96%,98%{transform:scaleY(.08)}}" +
-    "@keyframes cc-step{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.8px)}}" +
-    "@keyframes cc-squash{0%{transform:scale(1) rotate(0)}35%{transform:scale(1.12,.89) rotate(-4deg)}70%{transform:scale(.96,1.05) rotate(2deg)}100%{transform:scale(1) rotate(0)}}" +
-    "@keyframes cc-shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}" +
-    "@keyframes cc-ripple{0%{opacity:.85;transform:scale(1)}100%{opacity:0;transform:scale(4.4)}}" +
-    "@keyframes cc-stars{0%{opacity:0;transform:translate(0,0) scale(.5)}25%{opacity:1}100%{opacity:0;transform:translate(0,-10px) scale(1.1)}}" +
-    "@keyframes cc-meow{0%{opacity:0;transform:translateY(3px) scale(.8)}22%{opacity:1;transform:translateY(0) scale(1.06)}70%{opacity:1;transform:translateY(-1px) scale(1)}100%{opacity:0;transform:translateY(-4px) scale(1)}}" +
-    "@keyframes cc-z{0%{transform:translate(0,0) scale(.6);opacity:0}20%{opacity:1}100%{transform:translate(-10px,-16px) scale(1.05);opacity:0}}" +
-    "@media (prefers-reduced-motion:reduce){#cc-cat{display:none !important}}";
+  // ---------- state ----------
+  var pointer = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
+  var hasPointer = false;
+  var overInput = false;
+  var pos = { x: pointer.x, y: pointer.y };
+  var facing = 1;
+  var time = 0, last = 0, raf = 0;
+  var phase = 0, speed = 0, prevX = pos.x, prevY = pos.y, tilt = 0;
+  var idleT = 0, nextStretch = rand(10, 15);
+  var blinkAt = rand(1.5, 3), twitchAt = rand(2, 5);
+  var sitAmt = 0, runAmt = 0, slpAmt = 0, strAmt = 0, swatT = 0, swatDur = 0.42;
+  var lookX = 0, lookY = 0;
 
-  var SVG = "" +
-    '<svg viewBox="0 0 100 112" aria-hidden="true" focusable="false">' +
-      '<defs>' +
-        '<linearGradient id="ccFur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffbb6d"/><stop offset="1" stop-color="#ef8a2c"/></linearGradient>' +
-        '<radialGradient id="ccBelly" cx="50%" cy="32%" r="75%"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#ffe2bd"/></radialGradient>' +
-        '<radialGradient id="ccIris" cx="38%" cy="32%" r="80%"><stop offset="0" stop-color="#ffd873"/><stop offset=".55" stop-color="#f5a12d"/><stop offset="1" stop-color="#c96a12"/></radialGradient>' +
-      '</defs>' +
-      '<ellipse cx="50" cy="103" rx="26" ry="5" fill="#141311" opacity=".13"/>' +
-      /* white sticker silhouette */
-      '<g fill="#fff" stroke="#fff" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">' +
-        '<path d="' + TAIL_PATH + '" fill="none" stroke-width="18"/>' +
-        '<ellipse cx="50" cy="79" rx="21" ry="19"/>' +
-        '<ellipse cx="35" cy="97.5" rx="7" ry="5"/>' +
-        '<ellipse cx="65" cy="97.5" rx="7" ry="5"/>' +
-        '<path d="M27.5 34 24 8.5c-.4-2.2 1.6-3.4 3.4-2.2L47 20.5z"/>' +
-        '<path d="M72.5 34 76 8.5c.4-2.2-1.6-3.4-3.4-2.2L53 20.5z"/>' +
-        '<circle cx="50" cy="46" r="27"/>' +
-      '</g>' +
-      /* tail */
-      '<g class="cc-tail">' +
-        '<path d="' + TAIL_PATH + '" fill="none" stroke="url(#ccFur)" stroke-width="10" stroke-linecap="round"/>' +
-        '<path d="' + TAIL_PATH + '" fill="none" stroke="#d97a22" stroke-width="10" stroke-linecap="round" stroke-dasharray="5 12" opacity=".9"/>' +
-        '<circle cx="84" cy="16" r="5.6" fill="#fff6e6"/>' +
-      '</g>' +
-      /* body */
-      '<ellipse cx="50" cy="79" rx="21" ry="19" fill="url(#ccFur)"/>' +
-      '<ellipse cx="50" cy="84" rx="12.5" ry="11.5" fill="url(#ccBelly)"/>' +
-      '<ellipse cx="35" cy="97.5" rx="7" ry="5" fill="#fff6e6"/>' +
-      '<ellipse cx="65" cy="97.5" rx="7" ry="5" fill="#fff6e6"/>' +
-      '<g transform="translate(44 99)"><ellipse class="cc-paw-a" cx="0" cy="0" rx="5.2" ry="4.4" fill="#fff6e6"/></g>' +
-      '<g transform="translate(56 99)"><ellipse class="cc-paw-b" cx="0" cy="0" rx="5.2" ry="4.4" fill="#fff6e6"/></g>' +
-      '<path d="M42 99.8v2.2M46 99.8v2.2M54 99.8v2.2M58 99.8v2.2" stroke="#d9a877" stroke-width="1" stroke-linecap="round"/>' +
-      /* ears */
-      '<path d="M27.5 34 24 8.5c-.4-2.2 1.6-3.4 3.4-2.2L47 20.5z" fill="url(#ccFur)" stroke="url(#ccFur)" stroke-width="3" stroke-linejoin="round"/>' +
-      '<path d="M72.5 34 76 8.5c.4-2.2-1.6-3.4-3.4-2.2L53 20.5z" fill="url(#ccFur)" stroke="url(#ccFur)" stroke-width="3" stroke-linejoin="round"/>' +
-      '<path d="M30.5 30 28.4 14.6 40 23z" fill="#ffb0b0" opacity=".92"/>' +
-      '<path d="M69.5 30 71.6 14.6 60 23z" fill="#ffb0b0" opacity=".92"/>' +
-      /* head */
-      '<circle cx="50" cy="46" r="27" fill="url(#ccFur)"/>' +
-      '<path d="M50 20.5v7M43.5 21.6l-1.6 6.4M56.5 21.6l1.6 6.4" stroke="#d97a22" stroke-width="2.2" stroke-linecap="round" opacity=".85"/>' +
-      '<path d="M24.4 43.5h6M23.8 48.6h5.6M75.6 43.5h-6M76.2 48.6h-5.6" stroke="#d97a22" stroke-width="2" stroke-linecap="round" opacity=".8"/>' +
-      /* muzzle, blush */
-      '<ellipse cx="50" cy="56" rx="14.5" ry="10.5" fill="url(#ccBelly)"/>' +
-      '<ellipse cx="30.5" cy="55.2" rx="4.8" ry="3" fill="#ff7f5c" opacity=".3"/>' +
-      '<ellipse cx="69.5" cy="55.2" rx="4.8" ry="3" fill="#ff7f5c" opacity=".3"/>' +
-      /* eyes */
-      '<g class="cc-eyes"><g class="cc-blink">' +
-        '<circle cx="39.2" cy="45.5" r="7.6" fill="#3b2414"/>' +
-        '<circle cx="39.2" cy="45.5" r="6.1" fill="url(#ccIris)"/>' +
-        '<circle cx="60.8" cy="45.5" r="7.6" fill="#3b2414"/>' +
-        '<circle cx="60.8" cy="45.5" r="6.1" fill="url(#ccIris)"/>' +
-        '<g class="cc-pupils">' +
-          '<circle cx="39.2" cy="45.7" r="3.4" fill="#231208"/>' +
-          '<circle cx="36.8" cy="43" r="2.1" fill="#fff"/>' +
-          '<circle cx="41.2" cy="48" r=".95" fill="#fff" opacity=".9"/>' +
-          '<circle cx="60.8" cy="45.7" r="3.4" fill="#231208"/>' +
-          '<circle cx="58.4" cy="43" r="2.1" fill="#fff"/>' +
-          '<circle cx="62.8" cy="48" r=".95" fill="#fff" opacity=".9"/>' +
-        '</g>' +
-      '</g></g>' +
-      '<g class="cc-eyes-shut" fill="none" stroke="#3b2414" stroke-width="2.6" stroke-linecap="round">' +
-        '<path d="M32.2 45.6q7 5.2 14 0"/><path d="M53.8 45.6q7 5.2 14 0"/>' +
-      '</g>' +
-      /* nose + mouth */
-      '<path d="M47.7 54.4q2.3-1.4 4.6 0-.8 2.2-2.3 2.5-1.5-.3-2.3-2.5z" fill="#f2807f"/>' +
-      '<path d="M50 57.2q-2.4 3.1-4.6.6M50 57.2q2.4 3.1 4.6.6" fill="none" stroke="#6b3f1d" stroke-width="1.3" stroke-linecap="round"/>' +
-      /* whiskers */
-      '<path d="M31 54.6 20.4 52.6M31.6 57.6 21.2 59.4M69 54.6l10.6-2M68.4 57.6l10.4 1.8" stroke="#8a5a2b" stroke-width="1.2" stroke-linecap="round" opacity=".5"/>' +
-      /* click stars */
-      '<g class="cc-stars" fill="#ffc233" stroke="#d98a12" stroke-width=".8" stroke-linejoin="round">' +
-        '<path d="M26 30l1.5 3 3 1.5-3 1.5-1.5 3-1.5-3-3-1.5 3-1.5z"/>' +
-        '<path d="M74 24l1.2 2.4 2.4 1.2-2.4 1.2-1.2 2.4-1.2-2.4-2.4-1.2 2.4-1.2z"/>' +
-      '</g>' +
-      /* pointer dot */
-      '<circle class="cc-ripple" cx="' + DOT_X + '" cy="' + DOT_Y + '" r="3.4" fill="none" stroke="#141311" stroke-width="1.7"/>' +
-      '<circle cx="' + DOT_X + '" cy="' + DOT_Y + '" r="3.3" fill="#141311" stroke="#fff" stroke-width="2"/>' +
-    '</svg>' +
-    '<div class="cc-meow" aria-hidden="true">喵~</div>' +
-    '<div class="cc-zzz" aria-hidden="true"><i>z</i><i>z</i><i>z</i></div>';
+  // ---------- DOM ----------
+  var canvas = null, ctx = null, dpr = 1;
+  var sil, silc, wht, whtc, spr, sprc;   // sprite buffers (400x300, 2 px per local unit)
 
-  var style = document.createElement('style');
-  style.id = 'cc-cat-style';
-  style.textContent = CSS;
-  (document.head || root).appendChild(style);
+  function makeCanvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
-  var el = document.createElement('div');
-  el.id = 'cc-cat';
-  el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = '<div class="cc-bob">' + SVG + '</div>';
-  document.body.appendChild(el);
-
-  var bobEl = el.firstChild;
-  var tx = innerWidth / 2, ty = innerHeight / 2, px = tx, py = ty;
-  var last = performance.now(), phase = 0, tilt = 0, ex = 0, ey = 0;
-  var lastMove = performance.now();
-  var sleeping = false, hot = false, walking = false, suppressed = false, visible = false, down = false;
-  var swatTimer = 0, shakeTimer = 0, raf = 0, stopped = false;
-
-  function cls(name, on) { el.classList.toggle(name, !!on); }
-  function setSleep(v) {
-    if (sleeping === v) return;
-    sleeping = v; cls('cc-sleep', v);
-    if (v) { hot = false; cls('cc-hot', false); cls('cc-walk', false); walking = false; }
+  function setup() {
+    canvas = document.createElement('canvas');
+    canvas.id = 'cc-cursor-layer';
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483647;';
+    document.body.appendChild(canvas);
+    ctx = canvas.getContext('2d');
+    sil = makeCanvas(400, 300); silc = sil.getContext('2d');
+    wht = makeCanvas(400, 300); whtc = wht.getContext('2d');
+    spr = makeCanvas(400, 300); sprc = spr.getContext('2d');
+    resize();
+    window.addEventListener('resize', resize);
+    var st = document.createElement('style');
+    st.id = 'cc-cursor-style';
+    st.textContent = 'html.cc-cursor,html.cc-cursor *{cursor:none !important;}';
+    document.head.appendChild(st);
   }
-  function show(v) {
-    if (visible === v) return;
-    visible = v; cls('cc-vis', v);
-    if (v) root.classList.add('cc-on'); else root.classList.remove('cc-on');
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(window.innerWidth * dpr);
+    canvas.height = Math.round(window.innerHeight * dpr);
+  }
+  function setCursorHidden(on) {
+    document.documentElement.classList.toggle('cc-cursor', !!on);
   }
 
-  function frame(now) {
-    if (stopped) return;
-    var dt = Math.min(48, now - last) || 16;
-    last = now;
-
-    var dx = tx - px, dy = ty - py;
-    px = tx; py = ty;
-    var sp = Math.sqrt(dx * dx + dy * dy) / dt;
-    var moving = sp > 0.05;
-
-    if (moving !== walking) { walking = moving; cls('cc-walk', moving); }
-    if (moving) {
-      phase += dt * 0.026;
-      if (sleeping) setSleep(false);
-    }
-    var bob = moving ? Math.abs(Math.sin(phase)) * 2.2 : 0;
-    var tiltTarget = Math.max(-8, Math.min(8, dx / dt * 9));
-    tilt += (tiltTarget - tilt) * 0.18;
-
-    var exT = Math.max(-1, Math.min(1, dx / dt * 6));
-    var eyT = Math.max(-1, Math.min(1, dy / dt * 6));
-    ex += (exT - ex) * 0.26;
-    ey += (eyT - ey) * 0.26;
-
-    el.style.transform = 'translate3d(' + (tx - HOT_X).toFixed(1) + 'px,' + (ty - HOT_Y).toFixed(1) + 'px,0)';
-    bobEl.style.transform = 'translateY(' + (-bob).toFixed(2) + 'px) rotate(' + tilt.toFixed(2) + 'deg)';
-    el.style.setProperty('--ex', ex.toFixed(2));
-    el.style.setProperty('--ey', ey.toFixed(2));
-
-    if (!sleeping && !down && now - lastMove > 3000) setSleep(true);
-    raf = requestAnimationFrame(frame);
+  // ---------- input ----------
+  function isField(t) {
+    if (!t || !t.closest) return false;
+    return !!t.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
   }
-
-  var HOT_SEL = 'a,button,[role="button"],summary,label,.chip,.btn,.tchip,.tagchip,.toggle,.atlas-mini,.atlas-row,.atlas-pills button,.atlas-tabs button';
-  var FIELD_SEL = 'input,textarea,select,option,[contenteditable="true"],[contenteditable=""]';
-
-  function inField(t) {
-    try { return !!(t && t.closest && t.closest(FIELD_SEL)); } catch (e) { return false; }
-  }
-  function hideAll() {
-    root.classList.remove('cc-on');
-    cls('cc-vis', false); visible = false;
-  }
-
   function onMove(e) {
-    if (e.pointerType === 'touch') return;
-    tx = e.clientX; ty = e.clientY;
-    lastMove = performance.now();
-    var f = inField(e.target);
-    if (f !== suppressed) {
-      suppressed = f;
-      if (f) hideAll();
-      else show(true);
+    var dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
+    pointer.x = e.clientX; pointer.y = e.clientY;
+    if (!hasPointer) {
+      hasPointer = true;
+      pos.x = pointer.x - 22 * S; pos.y = pointer.y;
+      prevX = pos.x; prevY = pos.y;
     }
-    if (f) return;
-    if (!visible) show(true);
-    var h = false;
-    try { h = !!(e.target && e.target.closest && e.target.closest(HOT_SEL)); } catch (err) {}
-    if (h !== hot) { hot = h; cls('cc-hot', h); }
-  }
-
-  function swat() {
-    if (suppressed || !visible) return;
-    down = true;
-    setSleep(false);
-    cls('cc-swat', false);
-    cls('cc-meow-on', false);
-    void el.offsetWidth;
-    cls('cc-swat', true);
-    cls('cc-meow-on', true);
-    clearTimeout(swatTimer);
-    swatTimer = setTimeout(function () { cls('cc-swat', false); cls('cc-meow-on', false); down = false; }, 540);
+    if (Math.abs(dx) + Math.abs(dy) > 0.5) { idleT = 0; nextStretch = rand(10, 15); }
+    overInput = isField(e.target);
+    if (!overInput && pointer.y < 26 && pointer.x < 26) { /* corner */ }
   }
   function onDown(e) {
-    if (e.pointerType === 'touch') return;
-    tx = e.clientX; ty = e.clientY; lastMove = performance.now();
-    var f = inField(e.target);
-    suppressed = f;
-    if (f) { hideAll(); down = false; return; }
-    if (!visible) show(true);
-    swat();
+    idleT = 0; nextStretch = rand(10, 15);
+    if (e.button === 0) { swatT = swatDur; }
   }
-  function onWheel() {
-    if (suppressed || !visible) return;
-    cls('cc-shake', false);
-    void el.offsetWidth;
-    cls('cc-shake', true);
-    clearTimeout(shakeTimer);
-    shakeTimer = setTimeout(function () { cls('cc-shake', false); }, 280);
+  function onWheel() { idleT = 0; }
+  function onKey() { idleT = 0; nextStretch = rand(10, 15); }
+
+  // ---------- pose & sprite ----------
+  var pose = {};
+  function foot(p, amp, lift) {
+    p = p - Math.floor(p);
+    if (p < 0.55) return [amp * (1 - 2 * p / 0.55), 0];
+    var q = (p - 0.55) / 0.45, s = q * q * (3 - 2 * q);
+    return [amp * (-1 + 2 * s), lift * Math.sin(Math.PI * q)];
   }
-  function onLeaveDoc(e) { if (!e.relatedTarget) hideAll(); }
-  function onEnter() { if (!suppressed) root.classList.add('cc-on'); }
-  function onBlur() { hideAll(); }
-  function onVis() { if (document.hidden) hideAll(); }
 
-  window.addEventListener('pointermove', onMove, { passive: true });
-  window.addEventListener('pointerdown', onDown, { passive: true });
-  window.addEventListener('wheel', onWheel, { passive: true });
-  document.addEventListener('mouseout', onLeaveDoc);
-  document.addEventListener('mouseover', onEnter);
-  window.addEventListener('blur', onBlur);
-  document.addEventListener('visibilitychange', onVis);
+  function computePose() {
+    var t = time, w = phase * TAU;
+    var sit = sitAmt, slp = slpAmt, str = strAmt, run = runAmt;
+    var breathe = Math.sin(t * 2.2);
 
-  raf = requestAnimationFrame(frame);
+    // --- standing / walking / running ---
+    var amp = 12 + 9 * run, lift = 7 + 3 * run;
+    var fFN = foot(phase, amp, lift);
+    var fHF = foot(phase + 0.08, amp, lift);
+    var fFF = foot(phase + 0.5, amp, lift);
+    var fHN = foot(phase + 0.58, amp, lift);
+    var bob = Math.sin(w * 2) * (1.5 + 2.3 * run);
 
-  window.__catCursor = true;
-  window.CatCursor = {
-    el: el,
-    enable: function () {
-      if (!stopped) return;
-      stopped = false;
-      try { localStorage.removeItem(STORE_KEY); } catch (e) {}
-      if (!el.isConnected) document.body.appendChild(el);
-      last = performance.now();
-      raf = requestAnimationFrame(frame);
-    },
-    disable: function () {
-      stopped = true;
-      cancelAnimationFrame(raf);
-      try { localStorage.setItem(STORE_KEY, 'off'); } catch (e) {}
-      hideAll();
-      if (el.parentNode) el.parentNode.removeChild(el);
+    var st = {
+      bx: 1.5 * run, by: -46 + bob, brot: -0.05 * run, brx: 41 + 2 * run, bry: 25 - 2 * run,
+      hx: 46 + 2 * run + Math.sin(w * 2 + 0.6) * 0.9, hy: -68 + bob * 0.55 + Math.sin(w * 2 + 0.6) * 0.6, hrot: -0.02 + Math.sin(w) * 0.05 * run + Math.abs(Math.sin(w)) * 0.04 * run,
+      fnx: 26 + fFN[0], fny: -fFN[1], ffx: 20 + fFF[0], ffy: -fFF[1],
+      hnx: -22 + fHN[0], hny: -fHN[1], hfx: -16 + fHF[0], hfy: -fHF[1],
+      hunch: 0, earBack: 0.32 * run
+    };
+    // --- sitting ---
+    var s2 = Math.sin(t * 2.0);
+    var si = {
+      bx: -2, by: -40 + s2 * 0.4, brot: -0.50, brx: 27, bry: 24,
+      hx: 22, hy: -75 + s2 * 0.7, hrot: -0.05 + Math.max(0, s2) * 0.015,
+      fnx: 22, fny: 0, ffx: 18, ffy: 0,
+      hnx: -3, hny: 0, hfx: -10, hfy: 0,
+      hunch: 1, earBack: 0
+    };
+    // --- sleeping (loaf / lying) ---
+    var s3 = Math.sin(t * 1.5);
+    var li = {
+      bx: 1, by: -19 + s3 * 0.6, brot: 0.04, brx: 45, bry: 20 + s3 * 0.6,
+      hx: 41, hy: -26 + s3 * 0.5, hrot: 0.28,
+      fnx: 47, fny: -1, ffx: 42, ffy: -1,
+      hnx: -6, hny: 0, hfx: -13, hfy: 0,
+      hunch: 1, earBack: 0.35
+    };
+    // --- play bow (stretch) ---
+    var bo = {
+      bx: 0, by: -39, brot: 0.34, brx: 40, bry: 24,
+      hx: 52, hy: -41, hrot: 0.30,
+      fnx: 45, fny: 0, ffx: 40, ffy: 0,
+      hnx: -25, hny: 0, hfx: -20, hfy: 0,
+      hunch: 0, earBack: 0.05
+    };
+
+    function blend(a, b, k) {
+      var o = {};
+      for (var key in a) o[key] = lerp(a[key], b[key], k);
+      return o;
     }
+    var p = blend(blend(blend(st, si, sit), li, slp), bo, str);
+
+    // swat: near front paw lifts and slaps forward
+    var swatU = 0;
+    if (swatT > 0) {
+      var sp = 1 - swatT / swatDur;
+      swatU = Math.sin(Math.PI * clamp(sp * 1.05, 0, 1));
+      p.fnx += 26 * swatU;
+      p.fny = lerp(p.fny, -34 * swatU, swatU > 0.01 ? 1 : 0);
+      p.bx += 3 * swatU; p.hx += 3 * swatU; p.hy += 1.5 * swatU; p.hrot += 0.12 * swatU;
+    }
+
+    // ear twitch
+    var twitch = (time > twitchAt && time < twitchAt + 0.16) ? 0.35 : 0;
+    if (time > twitchAt + 0.16) twitchAt = time + rand(2.5, 6);
+    p.earBack += twitch;
+
+    // breathing
+    p.by -= breathe * 0.45; p.hy -= breathe * 0.5;
+
+    // eyes
+    var closed = 0;
+    if (time > blinkAt && time < blinkAt + 0.14) closed = 1;
+    if (time > blinkAt + 0.14) blinkAt = time + rand(1.8, 4.6);
+    var eyeOpen = 1 - Math.max(closed, clamp((slp - 0.45) * 2, 0, 1), clamp((str - 0.5) * 2, 0, 1));
+    p.eyeOpen = clamp(eyeOpen, 0, 1);
+
+    // tail
+    var tailAng = lerp(lerp(lerp(-2.05, -3.58, sit), -3.30, slp), -1.72, str);
+    tailAng = lerp(tailAng, -2.70, run * (1 - sit) * 0.85);
+    var tailCurl = lerp(lerp(lerp(0.095, -0.30, sit), -0.33, slp), 0.05, str);
+    tailCurl = lerp(tailCurl, 0.035, run * (1 - sit));
+    var tailWave = lerp(lerp(0.035 + 0.055 * run, 0.02, sit), 0, slp) * (1 - str);
+    p.tailAng = tailAng; p.tailCurl = tailCurl; p.tailWave = tailWave;
+
+    // joints on the torso
+    var hipR = rot(-24, 2, p.brot), shR = rot(25, 2, p.brot), tbR = rot(-p.brx * 0.88, -3, p.brot);
+    p.hipX = p.bx + hipR[0]; p.hipY = p.by + hipR[1];
+    p.shX = p.bx + shR[0]; p.shY = p.by + shR[1];
+    p.tbX = p.bx + tbR[0]; p.tbY = p.by + tbR[1];
+    p.haunchRX = 17 + 4.5 * sit + 1.5 * slp;
+    p.haunchRY = 20 + 5 * sit + 2 * slp;
+    p.swatU = swatU;
+    return p;
+  }
+
+  // draw silhouette in local units on a context already scaled so (0,0) = cat ground point
+  function drawSil(c, p) {
+    var BLK = '#141414';
+    c.fillStyle = BLK; c.strokeStyle = BLK; c.lineCap = 'round'; c.lineJoin = 'round';
+
+    // tail (behind everything)
+    var tx = p.tbX, ty = p.tbY, ang = p.tailAng;
+    var pts = [[tx, ty]], widths = [12.6, 12.2, 11.8, 11.2, 10.4, 9.4, 8.2, 6.9, 5.5, 4.0];
+    for (var i = 0; i < 9; i++) {
+      ang = p.tailAng + p.tailCurl * (i + 0.5) + p.tailWave * Math.sin(time * 5.2 - i * 0.8);
+      tx += Math.cos(ang) * 7.0; ty += Math.sin(ang) * 7.0;
+      pts.push([tx, ty]);
+    }
+    for (var j = 0; j < pts.length - 1; j++) {
+      c.lineWidth = widths[j];
+      c.beginPath(); c.moveTo(pts[j][0], pts[j][1]); c.lineTo(pts[j + 1][0], pts[j + 1][1]); c.stroke();
+    }
+
+    // far hind leg + far front leg (a touch thinner, tucked behind)
+    limb(c, p.hipX - 8, p.hipY, p.hfx, p.hfy, 13, 9, -2);
+    paw(c, p.hfx, p.hfy, 7.6, 4.9);
+    limb(c, p.shX - 7, p.shY, p.ffx, p.ffy, 13.5, 9.5, -1);
+    paw(c, p.ffx, p.ffy, 7.6, 4.9);
+
+    // torso
+    c.beginPath(); c.ellipse(p.bx, p.by, p.brx, p.bry, p.brot, 0, TAU); c.fill();
+
+    // ears (far first), then head
+    c.save();
+    c.translate(p.hx, p.hy); c.rotate(p.hrot);
+    var eb = p.earBack;
+    c.save(); c.translate(3, -13); c.rotate(0.10 + eb * 0.85); ear(c, 0, 0, 19, -30, 21, -2); c.restore();
+    c.save(); c.translate(-15, -10); c.rotate(-0.16 + eb * 0.75); ear(c, 0, 0, -11, -34, 14, -18); c.restore();
+    c.beginPath(); c.arc(0, 0, 25, 0, TAU); c.fill();
+    c.restore();
+
+    // near hind leg (haunch + shin) and near front leg
+    c.beginPath();
+    c.ellipse(p.hipX + 1.5, p.hipY - 1.5, p.haunchRX, p.haunchRY, p.brot + 0.12, 0, TAU);
+    c.fill();
+    limb(c, p.hipX + 1, p.hipY + p.haunchRY * 0.28, p.hnx, p.hny, 14, 10, 1);
+    paw(c, p.hnx, p.hny, 8.4, 5.4);
+    limb(c, p.shX, p.shY, p.fnx, p.fny, 15.5, 10.5, 2);
+    paw(c, p.fnx, p.fny, 8.4, 5.4);
+  }
+  // rounded ear: base from (0,0) to (bx,by), tip at (tipX,tipY), drawn with soft corners
+  function ear(c, x0, y0, tipX, tipY, bx, by) {
+    // local: base line along (bx,by); tip given in the same coords
+    var mx = (x0 + bx) / 2, my = (y0 + by) / 2;
+    c.beginPath();
+    c.moveTo(x0, y0);
+    c.quadraticCurveTo(tipX - (tipX - x0) * 0.15, tipY - 2, tipX, tipY);      // up one side
+    c.quadraticCurveTo(tipX + (bx - tipX) * 0.25, tipY + 2, bx, by);          // down other side
+    c.closePath(); c.fill(); c.strokeStyle = c.fillStyle; c.lineWidth = 6; c.stroke();
+  }
+  // tapered limb from joint (x0,y0) to paw (x1,y1)
+  function limb(c, x0, y0, x1, y1, w0, w1, bend) {
+    var mx = (x0 + x1) / 2 + bend, my = (y0 + y1) / 2;
+    var n = 7, L = [], R = [], i, t, u, px, py, dx, dy, len, nx, ny, w;
+    for (i = 0; i <= n; i++) {
+      t = i / n; u = 1 - t;
+      px = u * u * x0 + 2 * u * t * mx + t * t * x1;
+      py = u * u * y0 + 2 * u * t * my + t * t * y1;
+      dx = 2 * u * (mx - x0) + 2 * t * (x1 - mx);
+      dy = 2 * u * (my - y0) + 2 * t * (y1 - my);
+      len = Math.hypot(dx, dy) || 1; nx = -dy / len; ny = dx / len;
+      w = (w0 + (w1 - w0) * t) / 2;
+      L.push([px + nx * w, py + ny * w]); R.push([px - nx * w, py - ny * w]);
+    }
+    c.beginPath(); c.moveTo(L[0][0], L[0][1]);
+    for (i = 1; i <= n; i++) c.lineTo(L[i][0], L[i][1]);
+    for (i = n; i >= 0; i--) c.lineTo(R[i][0], R[i][1]);
+    c.closePath(); c.fill();
+  }
+  function paw(c, x, y, rx, ry) {
+    c.beginPath(); c.ellipse(x + 2.5, y - ry * 0.55, rx, ry, 0, 0, TAU); c.fill();
+  }
+
+  var OUT_R = 8; // outline radius in sprite pixels (4 local units)
+  function buildSprite(p) {
+    silc.setTransform(1, 0, 0, 1, 0, 0);
+    silc.clearRect(0, 0, 400, 300);
+    silc.setTransform(2, 0, 0, 2, 200, 260);
+    drawSil(silc, p);
+
+    whtc.setTransform(1, 0, 0, 1, 0, 0);
+    whtc.globalCompositeOperation = 'source-over';
+    whtc.clearRect(0, 0, 400, 300);
+    whtc.drawImage(sil, 0, 0);
+    whtc.globalCompositeOperation = 'source-in';
+    whtc.fillStyle = '#ffffff';
+    whtc.fillRect(0, 0, 400, 300);
+    whtc.globalCompositeOperation = 'source-over';
+
+    sprc.setTransform(1, 0, 0, 1, 0, 0);
+    sprc.clearRect(0, 0, 400, 300);
+    for (var i = 0; i < 16; i++) {
+      var a = i / 16 * TAU;
+      sprc.drawImage(wht, Math.cos(a) * OUT_R, Math.sin(a) * OUT_R);
+    }
+    sprc.drawImage(wht, 0, 0);
+    sprc.drawImage(sil, 0, 0);
+  }
+
+  // details drawn on the main canvas in local coords (after the sprite)
+  function drawDetails(c, p) {
+    var YEL = '#ffb400';
+    var hr = p.hrot;
+    var near = rot(11, -3, hr), far = rot(-7, -4, hr);
+    var nx = p.hx + near[0], ny = p.hy + near[1];
+    var fx = p.hx + far[0], fy = p.hy + far[1];
+    var lx = lookX, ly = lookY;
+
+    // faint inner lines so the black body reads
+    c.lineWidth = 1.3; c.strokeStyle = 'rgba(255,255,255,0.11)'; c.lineCap = 'round';
+    c.beginPath(); c.ellipse(p.hipX + 2, p.hipY - 2, p.haunchRX - 1, p.haunchRY - 1, p.brot + 0.15, -1.9, -0.3); c.stroke();
+    c.beginPath(); c.ellipse(p.bx, p.by, p.brx - 1.5, p.bry - 1.5, p.brot, -2.5, -1.1); c.stroke();
+
+    // eyes: yellow rings
+    c.strokeStyle = YEL; c.lineWidth = 3.6; c.lineCap = 'round';
+    var o = p.eyeOpen;
+    if (o < 0.22) {
+      // closed: gentle smiling curve
+      [ [fx + lx * 0.4, fy + ly * 0.4, 5.6], [nx + lx * 0.4, ny + ly * 0.4, 6.8] ].forEach(function (e) {
+        c.beginPath(); c.arc(e[0], e[1] - 1, e[2], 0.18 * Math.PI, 0.82 * Math.PI); c.stroke();
+      });
+    } else {
+      c.beginPath(); c.ellipse(fx + lx, fy + ly, 6.0, 6.0 * o, 0, 0, TAU); c.stroke();
+      c.beginPath(); c.ellipse(nx + lx, ny + ly, 7.2, 7.2 * o, 0, 0, TAU); c.stroke();
+    }
+
+    // zzz while sleeping
+    if (slpAmt > 0.55) {
+      c.save();
+      c.fillStyle = '#ffd34d';
+      c.font = '700 12px system-ui, -apple-system, "Segoe UI", sans-serif';
+      c.textAlign = 'center';
+      for (var i = 0; i < 3; i++) {
+        var pr = ((time * 0.42 + i / 3) % 1);
+        var a = Math.sin(Math.PI * pr) * 0.95 * clamp((slpAmt - 0.55) * 4, 0, 1);
+        if (a < 0.03) continue;
+        c.globalAlpha = a;
+        var zs = 8 + pr * 7;
+        c.font = '700 ' + zs.toFixed(1) + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
+        c.fillText('z', p.hx + 16 + pr * 20, p.hy - 36 - pr * 34);
+      }
+      c.restore();
+    }
+
+    // swat spark
+    if (p.swatU > 0.55) {
+      var k = (p.swatU - 0.55) / 0.45;
+      c.save();
+      c.strokeStyle = 'rgba(255,205,70,' + (0.9 * (1 - k * 0.5)).toFixed(2) + ')';
+      c.lineWidth = 2.2; c.lineCap = 'round';
+      var cx = p.fnx + 10, cy = p.fny - 6;
+      for (var q = 0; q < 3; q++) {
+        var a2 = -0.9 + q * 0.75;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a2) * (5 + k * 6), cy + Math.sin(a2) * (5 + k * 6));
+        c.lineTo(cx + Math.cos(a2) * (11 + k * 8), cy + Math.sin(a2) * (11 + k * 8));
+        c.stroke();
+      }
+      c.restore();
+    }
+  }
+
+  // ---------- main loop ----------
+  function frame(ts) {
+    if (!enabled) return;
+    raf = requestAnimationFrame(frame);
+    var now = ts / 1000;
+    var dt = last ? Math.min(0.05, Math.max(0.001, now - last)) : 0.016;
+    last = now;
+    update(dt);
+  }
+  function update(dt) {
+    time += dt;
+
+    // ---- decide what the cat is doing ----
+    idleT += dt;
+
+    var reach = 24 * S;                         // paws stop just behind the pointer
+    if (hasPointer && Math.abs(pointer.x - pos.x) * facing < -6 * S && Math.abs(pointer.x - pos.x) > 6 * S) {
+      facing = -facing;                          // pointer slipped behind the cat: turn around
+    }
+    var tgtX = pointer.x - facing * reach, tgtY = pointer.y;
+    var jump = Math.abs(tgtX - pos.x) + Math.abs(tgtY - pos.y) > Math.max(window.innerWidth, window.innerHeight) * 0.85;
+    if (jump) { pos.x = tgtX; pos.y = tgtY; }
+    var f = 1 - Math.exp(-11 * dt);
+    pos.x += (tgtX - pos.x) * f;
+    pos.y += (tgtY - pos.y) * f;
+
+    var vx = (pos.x - prevX) / dt, vy = (pos.y - prevY) / dt;
+    prevX = pos.x; prevY = pos.y;
+    speed = Math.sqrt(vx * vx + vy * vy);
+    var back = 1 - Math.exp(-10 * dt);
+    tilt += (clamp(vy / 2600, -0.16, 0.16) - tilt) * back;
+
+    var err = Math.hypot(tgtX - pos.x, tgtY - pos.y);
+    var unit = speed / S;                         // local units per second
+    var moving = unit > 24 || err > 8;
+    var runT = moving && unit > 235;
+
+    // gait
+    if (moving) {
+      var gait = runT ? clamp(unit / 120, 2.0, 3.4) : clamp(unit / 55, 1.1, 2.6);
+      phase = (phase + gait * dt) % 1;
+    }
+
+    // sleep / stretch / swat timers
+    var sleepT = idleT > 40 && !reduce ? 1 : 0;
+    if (swatT > 0) swatT -= dt;
+    if (idleT > nextStretch && !sleepT && swatT <= 0) { strAmt = Math.max(strAmt, 0.001); if (strHold <= 0) strHold = 1.3; nextStretch = idleT + rand(11, 18); }
+    if (strHold > 0) strHold -= dt;
+
+    var sitT = (idleT > 1.3 || sleepT) && !moving && swatT <= 0 && strHold <= 0 ? 1 : 0;
+    var strT = strHold > 0 && !moving && !sleepT ? 1 : 0;
+
+    sitAmt = approach(sitAmt, sitT, 8, dt);
+    slpAmt = approach(slpAmt, sleepT, 6, dt);
+    runAmt = approach(runAmt, runT ? 1 : 0, 8, dt);
+    strAmt = approach(strAmt, strT, 11, dt);
+
+    // eye look toward the pointer
+    var lxT = clamp(((pointer.x - pos.x) * facing / S - 52) / 46, -1, 1) * 1.7;
+    var lyT = clamp(((pointer.y - pos.y) / S + 70) / 46, -1, 1) * 1.7;
+    lookX += (lxT - lookX) * (1 - Math.exp(-12 * dt));
+    lookY += (lyT - lookY) * (1 - Math.exp(-12 * dt));
+
+    // ---- draw ----
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    var hide = overInput || !hasPointer;
+    setCursorHidden(!hide);
+    if (hide) return;
+
+    // pointer dot
+    ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 5.2, 0, TAU);
+    ctx.fillStyle = '#141414'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+
+    var p = computePose();
+    buildSprite(p);
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.rotate(tilt);
+    ctx.scale(facing * S, S);
+    // ground shadow
+    ctx.beginPath();
+    ctx.ellipse(p.bx * 0.3, 1, p.brx * 1.03, 6.5 + 1.5 * slpAmt, 0, 0, TAU);
+    ctx.fillStyle = 'rgba(0,0,0,0.10)'; ctx.fill();
+    // sticker sprite (local box x -100..100, y -130..20)
+    ctx.drawImage(spr, -100, -130, 200, 150);
+    drawDetails(ctx, p);
+    ctx.restore();
+  }
+  var strHold = 0;
+
+  // ---------- lifecycle ----------
+  function onMoveWrap(e) { onMove(e); }
+  function onDownWrap(e) { onDown(e); }
+  function onWheelWrap() { onWheel(); }
+  function onKeyWrap() { onKey(); }
+
+  function start() {
+    if (!enabled || !document.body) return;
+    if (!canvas) setup();
+    window.addEventListener('mousemove', onMoveWrap, { passive: true });
+    window.addEventListener('mousedown', onDownWrap, { passive: true });
+    window.addEventListener('wheel', onWheelWrap, { passive: true });
+    window.addEventListener('keydown', onKeyWrap, { passive: true });
+    last = 0;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(frame);
+  }
+  function stop() {
+    cancelAnimationFrame(raf); raf = 0;
+    window.removeEventListener('mousemove', onMoveWrap);
+    window.removeEventListener('mousedown', onDownWrap);
+    window.removeEventListener('wheel', onWheelWrap);
+    window.removeEventListener('keydown', onKeyWrap);
+    setCursorHidden(false);
+    if (ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); }
+  }
+
+  window.CatCursor = {
+    enable: function () { try { localStorage.setItem(STORE, '1'); } catch (e) {} enabled = true; start(); },
+    disable: function () { try { localStorage.setItem(STORE, '0'); } catch (e) {} enabled = false; stop(); },
+    setScale: function (v) { S = clamp(Number(v) || 0.6, 0.35, 1.1); },
+    get enabled() { return enabled; },
+    _pump: function (n, dt) { if (!ctx) setup(); for (var i = 0; i < (n || 1); i++) update(dt || 1 / 60); },
+    get state() { return { time: time, sit: sitAmt, run: runAmt, sleep: slpAmt, stretch: strAmt, swat: swatT, idle: idleT, moving: speed > 24 * S || Math.hypot(pointer.x - facing * 24 * S - pos.x, pointer.y - pos.y) > 8, x: pos.x, y: pos.y, face: facing, speed: speed }; }
   };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { if (enabled) start(); });
+  } else if (enabled) {
+    start();
+  }
 })();
