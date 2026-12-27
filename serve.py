@@ -30,6 +30,248 @@ CRAWL_LOCK = threading.Lock()
 CRAWL_STATE = {"running": False, "last_result": None, "started_at": None}
 
 
+# ------------------------- 每日筛选工作台（curation） -------------------------
+# 每条目每天可被打上 picked（采纳）/ later（待定）/ skipped（跳过）三种决定；
+# 没有记录即视为 pending（待筛选）。决定与备注单独存表，不干扰抓取写入 items。
+CURATION_STATUSES = ("picked", "later", "skipped")
+
+
+def curation_init() -> None:
+    con = db()
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS curation (
+            item_id    TEXT PRIMARY KEY,
+            status     TEXT NOT NULL,
+            note       TEXT DEFAULT '',
+            day        TEXT NOT NULL,
+            decided_at TEXT NOT NULL
+        )"""
+    )
+    con.execute("CREATE INDEX IF NOT EXISTS idx_curation_day ON curation(day, status)")
+    con.commit()
+    con.close()
+
+
+def _today() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def _curation_day(params: dict) -> str:
+    day = (params.get("day") or [""])[0].strip()
+    return day if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) else _today()
+
+
+def _day_counts(con: sqlite3.Connection, day: str) -> dict:
+    row = con.execute(
+        """SELECT COUNT(*) AS total,
+                  SUM(CASE WHEN c.status='picked'  THEN 1 ELSE 0 END) AS picked,
+                  SUM(CASE WHEN c.status='later'   THEN 1 ELSE 0 END) AS later,
+                  SUM(CASE WHEN c.status='skipped' THEN 1 ELSE 0 END) AS skipped
+           FROM items i LEFT JOIN curation c ON c.item_id = i.id
+           WHERE substr(i.first_seen,1,10) = ?""",
+        (day,),
+    ).fetchone()
+    total = row["total"] or 0
+    picked = row["picked"] or 0
+    later = row["later"] or 0
+    skipped = row["skipped"] or 0
+    return {"total": total, "picked": picked, "later": later, "skipped": skipped,
+            "pending": total - picked - later - skipped}
+
+
+def curate_overview(params: dict) -> dict:
+    """某天的筛选进度 + 近 30 天的历史统计 + 当天来源分布。"""
+    day = _curation_day(params)
+    con = db()
+    days = []
+    for r in con.execute(
+        """SELECT substr(i.first_seen,1,10) AS d, COUNT(*) AS total,
+                  SUM(CASE WHEN c.status='picked'  THEN 1 ELSE 0 END) AS picked,
+                  SUM(CASE WHEN c.status='later'   THEN 1 ELSE 0 END) AS later,
+                  SUM(CASE WHEN c.status='skipped' THEN 1 ELSE 0 END) AS skipped
+           FROM items i LEFT JOIN curation c ON c.item_id = i.id
+           GROUP BY substr(i.first_seen,1,10)
+           ORDER BY substr(i.first_seen,1,10) DESC LIMIT 30"""
+    ):
+        d = {"day": r["d"], "total": r["total"], "picked": r["picked"] or 0,
+             "later": r["later"] or 0, "skipped": r["skipped"] or 0}
+        d["pending"] = (d["total"] or 0) - d["picked"] - d["later"] - d["skipped"]
+        days.append(d)
+    counts = _day_counts(con, day)
+    sources = [
+        dict(r)
+        for r in con.execute(
+            """SELECT i.source, COUNT(*) AS n,
+                      SUM(CASE WHEN c.item_id IS NULL THEN 1 ELSE 0 END) AS pending
+               FROM items i LEFT JOIN curation c ON c.item_id = i.id
+               WHERE substr(i.first_seen,1,10) = ?
+               GROUP BY i.source ORDER BY n DESC LIMIT 30""",
+            (day,),
+        )
+    ]
+    con.close()
+    return {"today": _today(), "day": day, "counts": counts, "days": days, "sources": sources}
+
+
+def curate_items(params: dict) -> dict:
+    day = _curation_day(params)
+    status = (params.get("status") or ["pending"])[0].strip()
+    source = (params.get("source") or [""])[0].strip()
+    q = (params.get("q") or [""])[0].strip()
+    only_img = (params.get("img") or ["0"])[0] == "1"
+    sort = (params.get("sort") or ["time"])[0].strip()
+    try:
+        limit = min(max(int((params.get("limit") or ["300"])[0]), 1), 600)
+        offset = max(int((params.get("offset") or ["0"])[0]), 0)
+    except ValueError:
+        limit, offset = 300, 0
+
+    where = ["substr(i.first_seen,1,10) = ?"]
+    args: list = [day]
+    if status == "pending":
+        where.append("c.item_id IS NULL")
+    elif status in CURATION_STATUSES:
+        where.append("c.status = ?")
+        args.append(status)
+    elif status == "decided":
+        where.append("c.item_id IS NOT NULL")
+    if source:
+        where.append("i.source = ?")
+        args.append(source)
+    if q:
+        like = f"%{q}%"
+        where.append("(i.title LIKE ? OR i.description LIKE ? OR i.tool LIKE ? OR COALESCE(tt.zh,'') LIKE ?)")
+        args += [like, like, like, like]
+    if only_img:
+        where.append("i.image != ''")
+
+    base = (
+        "FROM items i LEFT JOIN curation c ON c.item_id = i.id "
+        "LEFT JOIN translations tt ON tt.h = i.content_hash WHERE " + " AND ".join(where)
+    )
+    order = {
+        "time": "i.first_seen DESC, i.rowid DESC",
+        "points": "i.points DESC, i.first_seen DESC",
+        "smart": "CASE WHEN i.image != '' THEN 0 ELSE 1 END, i.points DESC, i.first_seen DESC",
+    }.get(sort, "i.first_seen DESC, i.rowid DESC")
+
+    con = db()
+    total = con.execute("SELECT COUNT(*) " + base, args).fetchone()[0]
+    rows = [
+        dict(r)
+        for r in con.execute(
+            "SELECT i.*, COALESCE(c.status,'pending') AS cur_status, COALESCE(c.note,'') AS cur_note, "
+            "c.decided_at AS cur_decided_at, tt.zh AS title_zh " + base + f" ORDER BY {order} LIMIT ? OFFSET ?",
+            args + [limit, offset],
+        )
+    ]
+    if rows:
+        ids = [r["id"] for r in rows]
+        marks = ",".join("?" * len(ids))
+        tag_map: dict[str, list[str]] = {}
+        for tid, tname in con.execute(
+            f"SELECT item_id, tag FROM item_tags WHERE item_id IN ({marks})", ids
+        ):
+            tag_map.setdefault(tid, []).append(tname)
+        for r in rows:
+            r["tags"] = tag_map.get(r["id"], [])
+    con.close()
+    return {"day": day, "status": status, "total": total, "items": rows}
+
+
+def curate_decide(payload: dict) -> dict:
+    """单条决定：status 传 picked/later/skipped 打标，传 pending 撤销；不传 status 只更新备注。"""
+    item_id = str(payload.get("id") or "").strip()
+    if not item_id:
+        return {"ok": False, "error": "缺少 id"}
+    status = payload.get("status")
+    note = payload.get("note")
+    con = db()
+    row = con.execute("SELECT substr(first_seen,1,10) AS day FROM items WHERE id = ?", (item_id,)).fetchone()
+    if not row:
+        con.close()
+        return {"ok": False, "error": "条目不存在"}
+    day = row["day"]
+    existing = con.execute("SELECT status, note FROM curation WHERE item_id = ?", (item_id,)).fetchone()
+    now = datetime.now().astimezone().isoformat(timespec="seconds")
+
+    if status is None:
+        if existing is None:
+            con.close()
+            return {"ok": False, "error": "缺少 status"}
+        con.execute("UPDATE curation SET note = ? WHERE item_id = ?", (str(note or "")[:500], item_id))
+        final = existing["status"]
+    elif status == "pending":
+        con.execute("DELETE FROM curation WHERE item_id = ?", (item_id,))
+        final = "pending"
+    elif status in CURATION_STATUSES:
+        new_note = note if note is not None else (existing["note"] if existing else "")
+        con.execute(
+            """INSERT INTO curation(item_id, status, note, day, decided_at) VALUES (?,?,?,?,?)
+               ON CONFLICT(item_id) DO UPDATE SET status=excluded.status, note=excluded.note,
+                                                  day=excluded.day, decided_at=excluded.decided_at""",
+            (item_id, status, str(new_note or "")[:500], day, now),
+        )
+        final = status
+    else:
+        con.close()
+        return {"ok": False, "error": "未知状态"}
+
+    con.commit()
+    counts = _day_counts(con, day)
+    con.close()
+    return {"ok": True, "id": item_id, "status": final, "counts": counts}
+
+
+def curate_bulk(payload: dict) -> dict:
+    """批量决定：ids 列表，或 day + scope=pending（把某天全部待筛选一次性处理）。"""
+    status = payload.get("status")
+    if status not in ("picked", "later", "skipped", "pending"):
+        return {"ok": False, "error": "参数无效"}
+    ids = [str(x) for x in (payload.get("ids") or []) if x][:800]
+    day = str(payload.get("day") or "").strip()
+    now = datetime.now().astimezone().isoformat(timespec="seconds")
+    con = db()
+    touched: set[str] = set()
+
+    if day and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and payload.get("scope") == "pending":
+        if status == "pending":
+            con.execute(
+                "DELETE FROM curation WHERE item_id IN (SELECT id FROM items WHERE substr(first_seen,1,10)=?)",
+                (day,),
+            )
+        else:
+            con.execute(
+                """INSERT INTO curation(item_id, status, note, day, decided_at)
+                   SELECT i.id, ?, '', ?, ? FROM items i LEFT JOIN curation c ON c.item_id = i.id
+                   WHERE substr(i.first_seen,1,10) = ? AND c.item_id IS NULL""",
+                (status, day, now, day),
+            )
+        touched.add(day)
+    elif ids:
+        marks = ",".join("?" * len(ids))
+        for r in con.execute(
+            f"SELECT id, substr(first_seen,1,10) AS day FROM items WHERE id IN ({marks})", ids
+        ):
+            touched.add(r["day"])
+            if status == "pending":
+                con.execute("DELETE FROM curation WHERE item_id = ?", (r["id"],))
+            else:
+                con.execute(
+                    """INSERT INTO curation(item_id, status, note, day, decided_at) VALUES (?,?,'',?,?)
+                       ON CONFLICT(item_id) DO UPDATE SET status=excluded.status, decided_at=excluded.decided_at""",
+                    (r["id"], status, r["day"], now),
+                )
+    else:
+        con.close()
+        return {"ok": False, "error": "缺少目标"}
+
+    con.commit()
+    counts = _day_counts(con, day or sorted(touched)[-1] if touched else _today())
+    con.close()
+    return {"ok": True, "status": status, "counts": counts}
+
+
 def db() -> sqlite3.Connection:
     con = sqlite3.connect(DB_PATH, timeout=30)
     con.row_factory = sqlite3.Row
@@ -426,6 +668,8 @@ class Handler(BaseHTTPRequestHandler):
         p = u.path
         if p == "/" or p == "/index.html":
             self.send_file(STATIC / "index.html")
+        elif p in ("/studio", "/studio/"):
+            self.send_file(STATIC / "studio.html")
         elif p.startswith("/static/"):
             name = Path(p[len("/static/"):]).name
             self.send_file(STATIC / name)
@@ -453,6 +697,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(digest_data())
         elif p == "/api/crawl/status":
             self.send_json(CRAWL_STATE)
+        elif p == "/api/curate/overview":
+            self.send_json(curate_overview(parse_qs(u.query)))
+        elif p == "/api/curate/items":
+            self.send_json(curate_items(parse_qs(u.query)))
         else:
             self.send_error(404)
 
@@ -499,6 +747,22 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self.send_json({"translations": {}, "error": str(exc)}, 400)
             return
+        if p == "/api/curate/decide":
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+                data = json.loads(self.rfile.read(min(n, 8192)) or b"{}")
+                self.send_json(curate_decide(data))
+            except Exception as exc:
+                self.send_json({"ok": False, "error": str(exc)}, 400)
+            return
+        if p == "/api/curate/bulk":
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+                data = json.loads(self.rfile.read(min(n, 200000)) or b"{}")
+                self.send_json(curate_bulk(data))
+            except Exception as exc:
+                self.send_json({"ok": False, "error": str(exc)}, 400)
+            return
         self.send_error(404)
 
 
@@ -525,6 +789,7 @@ def _auto_discover_daemon() -> None:
 if __name__ == "__main__":
     crawl.init_db()
     translate.init_translations()
+    curation_init()
     if AUTO_DAEMON:
         threading.Thread(target=_auto_discover_daemon, daemon=True).start()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
