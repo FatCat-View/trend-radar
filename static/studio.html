@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>猫爪工作台 · 每日筛选</title>
+<script>
+try{ if(localStorage.getItem("radar-theme")==="dark") document.documentElement.dataset.theme="dark"; }catch(e){}
+</script>
+<style>
+:root{
+  --bg:#f1f2f6; --panel:#ffffff; --panel2:#faf8f4; --line:#e3e5ec; --line2:#eceef3;
+  --fg:#111318; --muted:#646a76; --faint:#8d95a2; --accent:#e0701c; --accent2:#b04c08;
+  --accent-soft:#fff3e8; --ink-pill:#141311; --ink-pill-fg:#fdfaf5;
+  --ok:#16803c; --ok-bg:#e8f7ee; --err:#c92a2a; --err-bg:#fff0f0;
+  --warn:#9a6700; --warn-bg:#fff6e0;
+  --shadow:0 1px 2px rgba(17,19,24,.03),0 8px 26px rgba(17,19,24,.05);
+  --radius:20px; --serif:"Noto Serif SC","Songti SC","Source Han Serif SC",Georgia,"Times New Roman",serif;
+}
+[data-theme="dark"]{
+  --bg:#26231f; --panel:#302b25; --panel2:#3a342c; --line:#443d34; --line2:#3c352d;
+  --fg:#f2e8d9; --muted:#c4b7a6; --faint:#a29584; --accent:#efb288; --accent2:#f3c4a1;
+  --accent-soft:#463024; --ink-pill:#f2e8d9; --ink-pill-fg:#26231f;
+  --ok:#7bd69b; --ok-bg:#1e3a2a; --err:#ff9b9b; --err-bg:#462626;
+  --warn:#f0c674; --warn-bg:#3d3220;
+  --shadow:0 1px 2px rgba(0,0,0,.18),0 10px 30px rgba(0,0,0,.22);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:96px}
+a{color:inherit}
+button{font:inherit;color:inherit}
+.wrap{max-width:1320px;margin:0 auto;padding:22px 24px 30px}
+
+/* ---------- header ---------- */
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px;padding-bottom:14px;border-bottom:1px dashed var(--line)}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.logo{width:44px;height:44px;border-radius:14px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;box-shadow:var(--shadow)}
+.logo svg{width:28px;height:28px}
+.brand h1{margin:0;font:700 21px/1.15 var(--serif);letter-spacing:.02em}
+.brand p{margin:3px 0 0;font-size:12px;color:var(--muted)}
+.brand p a{color:var(--accent2);text-decoration:none;font-weight:650}
+.brand p a:hover{text-decoration:underline}
+.top-actions{display:flex;gap:8px;align-items:center}
+
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:8px 14px;font-size:12.5px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.16s;box-shadow:0 1px 2px rgba(17,19,24,.03);text-decoration:none;line-height:1.2}
+.btn:hover{border-color:var(--accent);color:var(--accent2);transform:translateY(-1px)}
+.btn.primary{background:var(--ink-pill);border-color:var(--ink-pill);color:var(--ink-pill-fg)}
+.btn.primary:hover{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.btn:disabled{opacity:.5;cursor:default;transform:none}
+.icon-btn{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel);cursor:pointer;display:grid;place-items:center;font-size:11px;color:var(--muted);transition:.15s}
+.icon-btn:hover{border-color:var(--accent);color:var(--accent2)}
+
+/* ---------- day bar ---------- */
+.daybar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:11px 16px;box-shadow:var(--shadow);margin-bottom:14px}
+.daynav{display:flex;align-items:center;gap:8px}
+.date-input{border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;color:var(--fg);font-weight:650;outline:none}
+.date-input:focus{border-color:var(--accent)}
+.day-rel{font-size:12px;color:var(--faint);font-weight:600;min-width:44px}
+.prog-wrap{display:flex;align-items:center;gap:10px;margin-left:auto;flex:1;min-width:220px;max-width:460px}
+.prog{flex:1;height:8px;border-radius:999px;background:var(--line2);overflow:hidden}
+.prog i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,var(--accent),#f0a05a);transition:width .35s ease}
+.prog-txt{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.prog-txt b{color:var(--fg)}
+
+/* ---------- tabs ---------- */
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+.tab{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:8px 15px;font-size:13px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:.15s}
+.tab b{font-size:11.5px;font-weight:750;background:var(--line2);color:var(--muted);border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums}
+.tab:hover{border-color:var(--accent);color:var(--accent2)}
+.tab.on{background:var(--ink-pill);border-color:var(--ink-pill);color:var(--ink-pill-fg);box-shadow:0 4px 12px rgba(17,19,24,.14)}
+.tab.on b{background:rgba(255,255,255,.18);color:inherit}
+.tab[data-tab="picked"].on b{background:var(--ok);color:#fff}
+.tab[data-tab="skipped"].on b{background:#c0392b;color:#fff}
+
+/* ---------- filters ---------- */
+.filters{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.filters.hide{display:none}
+.search{position:relative;flex:1;min-width:200px;max-width:380px}
+.search input{width:100%;padding:9px 14px 9px 36px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--fg);font:inherit;font-size:13px;outline:none;transition:.16s}
+.search input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--faint)}
+select.fsel{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:8px 13px;font:inherit;font-size:12.5px;outline:none;max-width:230px}
+select.fsel:focus{border-color:var(--accent)}
+.toggle{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);cursor:pointer;user-select:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 12px}
+.toggle input{accent-color:var(--accent);width:14px;height:14px;margin:0}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:transparent;padding:5px 12px;border-radius:999px;font-size:12.5px;font-weight:650;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--ink-pill);color:var(--ink-pill-fg)}
+.filters .spacer{margin-left:auto}
+.filters .danger{border-color:var(--line);color:var(--faint);font-size:12px;padding:7px 12px}
+.filters .danger:hover{border-color:var(--err);color:var(--err)}
+
+/* ---------- focus card ---------- */
+.fcard{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);grid-template-areas:"media body" "acts acts";background:var(--panel);border:1px solid var(--line);border-radius:24px;overflow:hidden;box-shadow:var(--shadow)}
+@media(max-width:920px){.fcard{grid-template-columns:1fr;grid-template-areas:"media" "body" "acts"}}
+.fc-media{grid-area:media;background:var(--panel2);position:relative;min-height:300px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-right:1px solid var(--line2)}
+@media(max-width:920px){.fc-media{min-height:210px;max-height:300px;border-right:0;border-bottom:1px solid var(--line2)}}
+.fc-media img{width:100%;height:100%;max-height:460px;object-fit:cover;display:block}
+.fc-placeholder{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--faint);font-size:12px;padding:30px}
+.fc-placeholder svg{width:52px;height:52px;opacity:.5}
+.fc-body{grid-area:body;padding:22px 26px 12px;min-width:0;display:flex;flex-direction:column}
+.fc-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:10px;font-size:11.5px;color:var(--muted)}
+.badge{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:3px 10px;font-weight:700;background:var(--panel2);border:1px solid var(--line2);color:var(--muted);font-size:11.5px}
+.badge.src{background:var(--accent-soft);border-color:transparent;color:var(--accent2)}
+.badge.hot{color:var(--accent2)}
+.fc-count{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--faint);font-size:12px}
+.fc-title{margin:0;font:700 26px/1.32 var(--serif);letter-spacing:.01em;word-break:break-word;color:var(--fg);text-decoration:none;display:block}
+.fc-title:hover{color:var(--accent2)}
+.fc-zh{margin:8px 0 0;font-size:15px;color:var(--accent2);font-weight:650;line-height:1.5}
+.fc-desc{margin:12px 0 0;font-size:14px;color:var(--muted);line-height:1.75;white-space:pre-wrap;word-break:break-word;max-height:168px;overflow:auto}
+.fc-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.tchip{border:1px solid var(--line2);background:var(--panel2);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700}
+.fc-extra{margin-top:12px;font-size:11.5px;color:var(--faint);display:flex;gap:14px;flex-wrap:wrap}
+.fc-extra b{color:var(--muted);font-weight:650}
+.note-in{margin-top:16px;width:100%;min-height:62px;resize:vertical;border:1px dashed var(--line);border-radius:14px;background:var(--panel2);color:var(--fg);font:inherit;font-size:13.5px;padding:10px 13px;outline:none;transition:.15s;line-height:1.6}
+.note-in:focus{border-style:solid;border-color:var(--accent);background:var(--panel);box-shadow:0 0 0 3px var(--accent-soft)}
+.note-in::placeholder{color:var(--faint)}
+
+.fc-acts{grid-area:acts;display:flex;gap:9px;flex-wrap:wrap;align-items:center;padding:14px 22px;border-top:1px dashed var(--line);background:var(--panel2)}
+.act{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:11px 18px;font-size:14px;font-weight:750;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:.15s;text-decoration:none;color:var(--fg);line-height:1.2}
+.act kbd{font:600 10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:3px 5px;color:var(--faint);background:var(--panel2)}
+.act:hover{transform:translateY(-1px)}
+.act.pick{background:var(--ok-bg);border-color:transparent;color:var(--ok)}
+.act.pick:hover{background:var(--ok);color:#fff}
+.act.pick:hover kbd{color:#fff;border-color:rgba(255,255,255,.4);background:transparent}
+.act.later{background:var(--warn-bg);border-color:transparent;color:var(--warn)}
+.act.later:hover{background:var(--warn);color:#fff}
+.act.later:hover kbd{color:#fff;border-color:rgba(255,255,255,.4);background:transparent}
+.act.skip:hover{background:var(--err-bg);border-color:var(--err);color:var(--err)}
+.act.ghost{color:var(--muted);font-weight:650;padding:10px 14px;font-size:13px}
+.act.ghost:hover{border-color:var(--accent);color:var(--accent2)}
+.act.ghost.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent2)}
+.fc-acts .grow{flex:1}
+
+/* ---------- grid ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.gcard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 1px 2px rgba(17,19,24,.03);transition:.16s}
+.gcard:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:0 8px 22px rgba(176,76,8,.10)}
+.gthumb{height:132px;background:var(--panel2);overflow:hidden;position:relative}
+.gthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.gthumb .ph{width:100%;height:100%;display:grid;place-items:center;color:var(--faint);font-size:11px;letter-spacing:.05em}
+.gbody{padding:11px 13px 12px;display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
+.gtop{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden}
+.gtop .gsrc{color:var(--accent2);font-weight:700;overflow:hidden;text-overflow:ellipsis}
+.gtitle{font:700 14px/1.42 var(--serif);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-decoration:none;color:var(--fg);word-break:break-word}
+.gtitle:hover{color:var(--accent2)}
+.gdesc{font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;line-height:1.55}
+.gacts{display:flex;gap:5px;margin-top:auto;padding-top:9px}
+.gacts button{flex:1;border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:6px 4px;font-size:11.5px;font-weight:700;cursor:pointer;color:var(--muted);transition:.15s;white-space:nowrap}
+.gacts button:hover{transform:translateY(-1px)}
+.gacts button.pick:hover{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.gacts button.later:hover{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+.gacts button.skip:hover{background:var(--err-bg);border-color:var(--err);color:var(--err)}
+.morebar{display:flex;justify-content:center;margin-top:18px}
+
+/* ---------- list (picked / later / skipped) ---------- */
+.listhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.listhead .info{font-size:12.5px;color:var(--muted)}
+.listhead .info b{color:var(--fg)}
+.listhead .right{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.plist{display:flex;flex-direction:column;gap:10px}
+.pcard{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;display:grid;grid-template-columns:132px minmax(0,1fr) auto;gap:14px;align-items:start;box-shadow:0 1px 2px rgba(17,19,24,.03)}
+@media(max-width:760px){.pcard{grid-template-columns:86px minmax(0,1fr)}.pcard .pacts{grid-column:1/-1;justify-content:flex-end}}
+.pthumb{width:100%;height:86px;border-radius:11px;overflow:hidden;background:var(--panel2);display:grid;place-items:center;color:var(--faint);font-size:11px}
+.pthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.pbody{min-width:0}
+.ptop{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--faint);flex-wrap:wrap}
+.ptop .src{color:var(--accent2);font-weight:700}
+.ptitle{font:700 16px/1.4 var(--serif);text-decoration:none;color:var(--fg);display:block;margin-top:2px;word-break:break-word}
+.ptitle:hover{color:var(--accent2)}
+.pdesc{font-size:12.5px;color:var(--muted);margin:4px 0 0;line-height:1.6;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pnote{margin-top:8px;width:100%;border:1px dashed var(--line);border-radius:10px;background:var(--panel2);color:var(--fg);font:inherit;font-size:12.5px;padding:6px 10px;outline:none;resize:vertical;min-height:34px}
+.pnote:focus{border-style:solid;border-color:var(--accent);background:var(--panel)}
+.pacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.pacts .mini{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 11px;font-size:11.5px;font-weight:650;cursor:pointer;color:var(--muted);text-decoration:none;white-space:nowrap}
+.pacts .mini:hover{border-color:var(--accent);color:var(--accent2)}
+.pacts .mini.ok:hover{border-color:var(--ok);color:var(--ok)}
+.pacts .mini.bad:hover{border-color:var(--err);color:var(--err)}
+
+/* ---------- history ---------- */
+.hist{background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
+.htable{width:100%;border-collapse:collapse}
+.htable th{font-size:11.5px;color:var(--faint);font-weight:700;text-align:left;padding:11px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+.htable td{padding:11px 16px;border-bottom:1px solid var(--line2);font-size:13px;font-variant-numeric:tabular-nums}
+.htable tr:last-child td{border-bottom:0}
+.htable tbody tr{cursor:pointer;transition:.12s}
+.htable tbody tr:hover{background:var(--panel2)}
+.htable tr.cur{background:var(--accent-soft)}
+.htable .d{font-weight:700}
+.htable .num.ok{color:var(--ok);font-weight:700}
+.htable .num.bad{color:var(--faint)}
+.htable .num.wait{color:var(--accent2);font-weight:750}
+.htable .daylink{color:var(--accent2);font-weight:650;font-size:12px;white-space:nowrap}
+
+/* ---------- empty / loading ---------- */
+.empty{background:var(--panel);border:1px dashed var(--line);border-radius:22px;padding:56px 20px;text-align:center;color:var(--muted)}
+.empty .big{font-size:38px;line-height:1;margin-bottom:10px}
+.empty h3{margin:0 0 6px;font:700 18px/1.4 var(--serif);color:var(--fg)}
+.empty p{margin:0 auto 16px;font-size:13px;max-width:420px}
+.empty .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.loading{padding:50px;text-align:center;color:var(--faint);font-size:13px}
+.spinner{width:20px;height:20px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;display:inline-block;vertical-align:-4px;margin-right:8px;animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* ---------- kbd bar & toast ---------- */
+.kbdbar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:999px;padding:7px 16px;display:flex;gap:14px;font-size:11.5px;color:var(--muted);z-index:50;white-space:nowrap;max-width:calc(100vw - 24px);overflow-x:auto}
+.kbdbar.hide{display:none}
+.kbdbar span{display:inline-flex;align-items:center;gap:5px}
+.kbdbar kbd{font:700 10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:2px 5px;background:var(--panel2);color:var(--fg)}
+@media(max-width:820px){.kbdbar{display:none}}
+.toast{position:fixed;left:50%;bottom:66px;transform:translate(-50%,10px);background:var(--ink-pill);color:var(--ink-pill-fg);padding:8px 16px;border-radius:999px;font-size:12.5px;font-weight:650;opacity:0;pointer-events:none;transition:.2s;z-index:60;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="none">
+          <path d="M9 17 8 7l8 5a13 13 0 0 1 8 0l8-5-1 10" fill="#e0701c" stroke="#141311" stroke-width="1.6" stroke-linejoin="round"/>
+          <ellipse cx="20" cy="23" rx="12" ry="10.5" fill="#fff3e8" stroke="#141311" stroke-width="1.6"/>
+          <circle cx="15.5" cy="22" r="1.6" fill="#141311"/><circle cx="24.5" cy="22" r="1.6" fill="#141311"/>
+          <path d="m18.6 25.8 1.4 1.2 1.4-1.2" stroke="#e0701c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M7 24h4M7 27h4M29 24h4M29 27h4" stroke="#141311" stroke-width="1.2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>猫爪工作台 · 每日筛选</h1>
+        <p>把每天新收进来的条目过一遍，留下值得看的 &nbsp;·&nbsp; <a href="/" target="_blank" rel="noopener">查看前台 ↗</a></p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="refreshBtn" title="重新加载">↻ 刷新</button>
+      <button class="btn" id="themeBtn" title="切换主题">◐</button>
+    </div>
+  </header>
+
+  <section class="daybar">
+    <div class="daynav">
+      <button class="icon-btn" id="prevDay" title="前一天">◀</button>
+      <input type="date" id="dayPick" class="date-input">
+      <button class="icon-btn" id="nextDay" title="后一天">▶</button>
+      <span class="day-rel" id="dayRel"></span>
+    </div>
+    <div class="prog-wrap">
+      <div class="prog"><i id="progBar"></i></div>
+      <span class="prog-txt" id="progTxt">—</span>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab" data-tab="pending">待筛选 <b id="cPending">0</b></button>
+    <button class="tab" data-tab="picked">已采纳 <b id="cPicked">0</b></button>
+    <button class="tab" data-tab="later">待定 <b id="cLater">0</b></button>
+    <button class="tab" data-tab="skipped">已跳过 <b id="cSkipped">0</b></button>
+    <button class="tab" data-tab="history">历史</button>
+  </nav>
+
+  <section class="filters" id="filters">
+    <div class="search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+      <input id="qInput" type="search" placeholder="搜标题 / 简介 / 工具…" autocomplete="off">
+    </div>
+    <select class="fsel" id="srcSel"><option value="">全部来源</option></select>
+    <label class="toggle"><input type="checkbox" id="imgOnly"> 只看有封面</label>
+    <select class="fsel" id="sortSel">
+      <option value="time">按收录时间</option>
+      <option value="points">按热度</option>
+      <option value="smart">封面优先</option>
+    </select>
+    <span class="spacer"></span>
+    <div class="seg" id="viewSeg">
+      <button data-view="focus" class="on">专注</button>
+      <button data-view="grid">网格</button>
+    </div>
+    <button class="btn danger" id="skipAllBtn" title="把当天还没筛的条目全部记为跳过">本日剩余全部跳过</button>
+  </section>
+
+  <main id="main"></main>
+</div>
+
+<div class="kbdbar" id="kbdbar">
+  <span><kbd>A</kbd> 采纳</span>
+  <span><kbd>S</kbd> 跳过</span>
+  <span><kbd>L</kbd> 待定</span>
+  <span><kbd>B</kbd> 收藏</span>
+  <span><kbd>O</kbd> 打开原链接</span>
+  <span><kbd>Z</kbd> 撤销</span>
+  <span><kbd>G</kbd> 网格/专注</span>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  var $ = function(s, r){ return (r||document).querySelector(s); };
+  var $$ = function(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+  // 抓取源常带回 &lt; &amp; 之类的实体，展示前先反转义再转义
+  var _ta = document.createElement("textarea");
+  function unesc(s){ _ta.innerHTML = String(s == null ? "" : s); return _ta.value; }
+  function escU(s){ return esc(unesc(s)); }
+
+  var S = {
+    today: "", day: "", tab: "pending",
+    counts: {total:0, pending:0, picked:0, later:0, skipped:0},
+    days: [], sources: [],
+    items: [], total: 0, idx: 0,
+    view: "focus",           // pending 下的展示方式
+    f: { q: "", source: "", img: false, sort: "time" },
+    undo: [], loading: false, noteDirty: false
+  };
+
+  /* ---------------- 基础工具 ---------------- */
+  function toast(msg){
+    var t = $("#toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast._tm);
+    toast._tm = setTimeout(function(){ t.classList.remove("show"); }, 1600);
+  }
+
+  function api(path, opts){
+    return fetch(path, opts).then(function(r){
+      return r.text().then(function(txt){
+        var d;
+        try { d = JSON.parse(txt); } catch(e){ throw new Error("接口返回异常：" + txt.slice(0, 60)); }
+        if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+        return d;
+      });
+    });
+  }
+
+  function post(path, body){
+    return api(path, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body)
+    });
+  }
+
+  function relDay(day){
+    if (!S.today) return "";
+    var a = new Date(day + "T00:00:00"), b = new Date(S.today + "T00:00:00");
+    var diff = Math.round((b - a) / 86400000);
+    if (diff === 0) return "今天";
+    if (diff === 1) return "昨天";
+    if (diff === 2) return "前天";
+    if (diff === -1) return "明天";
+    var wd = ["日","一","二","三","四","五","六"][a.getDay()];
+    return "周" + wd;
+  }
+
+  function imgTag(it, cls){
+    var src = it.image ? it.image : ("/api/thumb?id=" + encodeURIComponent(it.id));
+    return '<img class="' + (cls||"") + '" src="' + esc(src) + '" data-id="' + esc(it.id) + '" loading="lazy" alt="" onerror="window.__radarImgFail(this)">';
+  }
+  window.__radarImgFail = function(img){
+    if (!img.dataset.tried) {
+      img.dataset.tried = "1";
+      img.src = "/api/thumb?id=" + encodeURIComponent(img.dataset.id);
+      return;
+    }
+    img.style.display = "none";
+    var box = img.closest ? img.closest(".fc-media") : null;
+    if (box && !box.querySelector(".fc-placeholder")) {
+      box.innerHTML = '<div class="fc-placeholder">' + catSvg() + '<span>封面加载失败，点标题去原站看看</span></div>';
+      return;
+    }
+    var gt = img.closest ? img.closest(".gthumb") : null;
+    if (gt && !gt.querySelector(".ph")) { gt.innerHTML = '<div class="ph">无封面</div>'; return; }
+    var pt = img.closest ? img.closest(".pthumb") : null;
+    if (pt && !pt.querySelector("span")) { pt.innerHTML = '<span>无封面</span>'; }
+  };
+
+  function extraBits(it){
+    // 从 extra JSON 里挑出有用信息
+    var out = [];
+    try {
+      var ex = typeof it.extra === "string" ? JSON.parse(it.extra || "{}") : (it.extra || {});
+      if (ex.license) out.push(["License", ex.license]);
+      if (ex.language) out.push(["语言", ex.language]);
+      if (ex.category) out.push(["分类", ex.category]);
+      if (Array.isArray(ex.topics) && ex.topics.length) out.push(["标签", ex.topics.slice(0,4).join(" · ")]);
+    } catch(e){}
+    if (it.stars && String(it.stars) !== String(it.points)) out.push(["Stars", it.stars]);
+    if (it.tool && it.tool !== it.source) out.push(["工具", it.tool]);
+    if (it.date) out.push(["原榜日期", it.date]);
+    return out;
+  }
+
+  /* ---------------- 数据加载 ---------------- */
+  function loadOverview(){
+    return api("/api/curate/overview?day=" + encodeURIComponent(S.day || "")).then(function(d){
+      S.today = d.today;
+      if (!S.day) S.day = d.day;
+      S.counts = d.counts;
+      S.days = d.days || [];
+      S.sources = d.sources || [];
+      renderDaybar(); renderTabs(); renderSourceOptions();
+      return d;
+    });
+  }
+
+  function loadItems(focusId){
+    S.loading = true;
+    renderMain(true);
+    var tab = S.tab;
+    var qs = new URLSearchParams();
+    qs.set("day", S.day);
+    qs.set("status", tab);
+    qs.set("limit", "300");
+    if (S.f.q) qs.set("q", S.f.q);
+    if (S.f.source) qs.set("source", S.f.source);
+    if (S.f.img) qs.set("img", "1");
+    qs.set("sort", S.f.sort);
+    return api("/api/curate/items?" + qs.toString()).then(function(d){
+      S.loading = false;
+      S.items = d.items || [];
+      S.total = d.total || 0;
+      S.idx = 0;
+      if (focusId) {
+        var k = S.items.findIndex(function(x){ return x.id === focusId; });
+        if (k >= 0) S.idx = k;
+      }
+      renderMain();
+      return d;
+    }).catch(function(e){
+      S.loading = false;
+      $("#main").innerHTML = '<div class="empty"><div class="big">⚠️</div><h3>加载失败</h3><p>' + esc(e.message) + '</p><div class="row"><button class="btn primary" onclick="location.reload()">重试</button></div></div>';
+    });
+  }
+
+  function loadNextPage(){
+    var tab = S.tab;
+    var qs = new URLSearchParams();
+    qs.set("day", S.day); qs.set("status", tab);
+    qs.set("limit", "300"); qs.set("offset", String(S.items.length));
+    if (S.f.q) qs.set("q", S.f.q);
+    if (S.f.source) qs.set("source", S.f.source);
+    if (S.f.img) qs.set("img", "1");
+    qs.set("sort", S.f.sort);
+    api("/api/curate/items?" + qs.toString()).then(function(d){
+      S.items = S.items.concat(d.items || []);
+      renderMain();
+    });
+  }
+
+  /* ---------------- 顶部渲染 ---------------- */
+  function renderDaybar(){
+    var input = $("#dayPick");
+    if (input.value !== S.day) input.value = S.day;
+    $("#dayRel").textContent = relDay(S.day);
+    var c = S.counts || {};
+    var total = c.total || 0, done = total - (c.pending || 0);
+    var pct = total ? Math.round(done / total * 100) : 0;
+    $("#progBar").style.width = pct + "%";
+    $("#progTxt").innerHTML = total
+      ? '已过 <b>' + done + '</b> / ' + total + '（' + pct + '%）'
+      : '这一天还没有收录条目';
+  }
+
+  function renderTabs(){
+    var c = S.counts || {};
+    $("#cPending").textContent = c.pending || 0;
+    $("#cPicked").textContent = c.picked || 0;
+    $("#cLater").textContent = c.later || 0;
+    $("#cSkipped").textContent = c.skipped || 0;
+    $$("#tabs .tab").forEach(function(t){
+      t.classList.toggle("on", t.dataset.tab === S.tab);
+    });
+    // 筛选区可见性：历史页隐藏；非待筛选页隐藏专注/网格 & 批量跳过
+    $("#filters").classList.toggle("hide", S.tab === "history");
+    $("#kbdbar").classList.toggle("hide", !(S.tab === "pending" && S.view === "focus"));
+    $("#viewSeg").style.display = S.tab === "pending" ? "" : "none";
+    $("#skipAllBtn").style.display = S.tab === "pending" ? "" : "none";
+  }
+
+  function renderSourceOptions(){
+    var sel = $("#srcSel");
+    var cur = S.f.source;
+    var html = '<option value="">全部来源</option>';
+    S.sources.forEach(function(s){
+      html += '<option value="' + esc(s.source) + '">' + esc(s.source) + '（' + s.pending + '）</option>';
+    });
+    sel.innerHTML = html;
+    sel.value = cur;
+    if (sel.value !== cur) { sel.value = ""; }
+  }
+
+  function renderFiltersState(){
+    $("#qInput").value = S.f.q || "";
+    $("#srcSel").value = S.f.source;
+    $("#imgOnly").checked = !!S.f.img;
+    $("#sortSel").value = S.f.sort;
+    $$("#viewSeg button").forEach(function(b){
+      b.classList.toggle("on", b.dataset.view === S.view);
+    });
+  }
+
+  /* ---------------- 主区域渲染 ---------------- */
+  function renderMain(isLoading){
+    var main = $("#main");
+    if (isLoading) {
+      main.innerHTML = '<div class="loading"><span class="spinner"></span>加载中…</div>';
+      return;
+    }
+    if (S.tab === "history") { renderHistory(); return; }
+    if (S.tab === "pending") {
+      if (S.view === "grid") renderGrid(); else renderFocus();
+    } else {
+      renderList();
+    }
+  }
+
+  /* ----- 专注模式 ----- */
+  function renderFocus(){
+    var main = $("#main");
+    if (!S.items.length) {
+      var c = S.counts || {};
+      var rest = (c.later || 0) + (c.picked || 0);
+      var hasFilter = !!(S.f.q || S.f.source || S.f.img);
+      if (hasFilter) {
+        main.innerHTML = '<div class="empty"><div class="big">🔍</div><h3>没有符合条件的条目</h3><p>当前筛选条件：' + esc([S.f.q && ('关键词「' + S.f.q + '」'), S.f.source && ('来源「' + S.f.source + '」'), S.f.img && '只看有封面'].filter(Boolean).join(" · ")) + '</p><div class="row"><button class="btn" id="clearFilters">清空筛选</button></div></div>';
+        var b = $("#clearFilters"); if (b) b.onclick = clearFilters;
+        return;
+      }
+      if (S.total > 0) { // 还有但没加载出来（例如翻页后），重新拉
+        loadItems(); return;
+      }
+      main.innerHTML = '<div class="empty"><div class="big">🎉</div><h3>这一天已经全部过完啦</h3><p>' +
+        (S.day === S.today ? '今天的 ' + (c.total || 0) + ' 条新条目都筛过了。' : '这一天的 ' + (c.total || 0) + ' 条条目都筛过了。') +
+        ' 采纳 ' + (c.picked || 0) + ' 条、待定 ' + (c.later || 0) + ' 条、跳过 ' + (c.skipped || 0) + ' 条。</p>' +
+        '<div class="row">' +
+        (c.picked ? '<button class="btn primary" data-goto="picked">看已采纳的 ' + c.picked + ' 条</button>' : '') +
+        (c.later ? '<button class="btn" data-goto="later">还有 ' + c.later + ' 条待定</button>' : '') +
+        (c.skipped ? '<button class="btn" data-goto="skipped">查看已跳过</button>' : '') +
+        '</div></div>';
+      return;
+    }
+    if (S.idx >= S.items.length) S.idx = S.items.length - 1;
+    if (S.idx < 0) S.idx = 0;
+    var it = S.items[S.idx];
+    var bits = extraBits(it);
+    var media = it.image
+      ? imgTag(it, "fc-img")
+      : '<div class="fc-placeholder">' + catSvg() + '<span>这条没有封面，点标题去原站看看</span></div>';
+    // 即使有 image 加载失败也退回占位
+    var tags = (it.tags || []).map(function(t){ return '<span class="tchip">' + esc(t) + '</span>'; }).join("");
+    var extraHtml = bits.map(function(p){ return '<span><b>' + esc(p[0]) + '</b> ' + esc(p[1]) + '</span>'; }).join("");
+    var zh = (it.title_zh && it.title_zh.trim() && it.title_zh.trim() !== it.title) ? '<div class="fc-zh">' + escU(it.title_zh) + '</div>' : "";
+
+    main.innerHTML =
+      '<article class="fcard" id="fcard">' +
+        '<div class="fc-media" id="fcMedia">' + media + '</div>' +
+        '<div class="fc-body">' +
+          '<div class="fc-meta">' +
+            '<span class="badge src">' + esc(it.source) + '</span>' +
+            (it.points ? '<span class="badge hot">热度 ' + esc(it.points) + '</span>' : '') +
+            (it.stars && String(it.stars) !== String(it.points) ? '<span class="badge">★ ' + esc(it.stars) + '</span>' : '') +
+            (it.tool && it.tool !== it.source ? '<span class="badge">' + esc(it.tool) + '</span>' : '') +
+            '<span class="fc-count">第 ' + (S.idx + 1) + ' / ' + S.items.length + ' 条' + (S.total > S.items.length ? '（共 ' + S.total + '）' : '') + '</span>' +
+          '</div>' +
+          '<a class="fc-title" href="' + esc(it.url || "#") + '" target="_blank" rel="noopener">' + escU(it.title) + '</a>' +
+          zh +
+          (it.description ? '<p class="fc-desc">' + escU(it.description) + '</p>' : '') +
+          (tags ? '<div class="fc-tags">' + tags + '</div>' : '') +
+          (extraHtml ? '<div class="fc-extra">' + extraHtml + '</div>' : '') +
+          '<textarea class="note-in" id="noteBox" placeholder="写一句推荐语或备注（可选，随采纳一起保存；Esc 退出输入）">' + esc(it.cur_note || "") + '</textarea>' +
+        '</div>' +
+        '<div class="fc-acts">' +
+          '<button class="act pick" data-act="pick">✓ 采纳 <kbd>A</kbd></button>' +
+          '<button class="act later" data-act="later">◷ 待定 <kbd>L</kbd></button>' +
+          '<button class="act skip" data-act="skip">✕ 跳过 <kbd>S</kbd></button>' +
+          '<span class="grow"></span>' +
+          '<button class="act ghost' + (it.bookmarked ? " on" : "") + '" data-act="bookmark" title="收藏到前台图鉴">' + (it.bookmarked ? "★ 已收藏" : "☆ 收藏") + ' <kbd>B</kbd></button>' +
+          '<a class="act ghost" href="' + esc(it.url || "#") + '" target="_blank" rel="noopener">↗ 打开原链接 <kbd>O</kbd></a>' +
+        '</div>' +
+      '</article>';
+
+    var box = $("#noteBox");
+    if (box) box.addEventListener("input", function(){ S.noteDirty = true; });
+  }
+
+  function catSvg(){
+    return '<svg viewBox="0 0 40 40" fill="none"><path d="M9 17 8 7l8 5a13 13 0 0 1 8 0l8-5-1 10" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><ellipse cx="20" cy="23" rx="12" ry="10.5" stroke="currentColor" stroke-width="1.6"/><circle cx="15.5" cy="22" r="1.5" fill="currentColor"/><circle cx="24.5" cy="22" r="1.5" fill="currentColor"/></svg>';
+  }
+
+  /* ----- 网格模式 ----- */
+  function renderGrid(){
+    var main = $("#main");
+    if (!S.items.length) {
+      if (S.total > 0) { loadItems(); return; }
+      renderFocus();
+      return;
+    }
+    var cards = S.items.map(function(it, i){
+      var thumb = it.image
+        ? imgTag(it)
+        : '<div class="ph">' + esc(it.source) + '</div>';
+      var desc = (it.title_zh && it.title_zh !== it.title ? it.title_zh + " · " : "") + (it.description || "");
+      return '<article class="gcard" data-idx="' + i + '">' +
+        '<div class="gthumb">' + thumb + '</div>' +
+        '<div class="gbody">' +
+          '<div class="gtop"><span class="gsrc">' + esc(it.source) + '</span>' + (it.points ? '<span>· ' + esc(it.points) + '</span>' : '') + '</div>' +
+          '<a class="gtitle" href="' + esc(it.url || "#") + '" target="_blank" rel="noopener">' + escU(it.title) + '</a>' +
+          '<p class="gdesc">' + escU(desc) + '</p>' +
+          '<div class="gacts">' +
+            '<button class="pick" data-act="pick" data-idx="' + i + '">✓ 采纳</button>' +
+            '<button class="later" data-act="later" data-idx="' + i + '">◷ 待定</button>' +
+            '<button class="skip" data-act="skip" data-idx="' + i + '">✕ 跳过</button>' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+    }).join("");
+    var more = S.items.length < S.total
+      ? '<div class="morebar"><button class="btn" id="moreBtn">加载更多（已显示 ' + S.items.length + ' / ' + S.total + '）</button></div>'
+      : (S.total > 0 ? '<div class="morebar" style="color:var(--faint);font-size:12px">共 ' + S.total + ' 条' + (S.f.q || S.f.source || S.f.img ? '（已筛选）' : '') + '</div>' : "");
+    main.innerHTML = '<div class="grid">' + cards + '</div>' + more;
+    var mb = $("#moreBtn"); if (mb) mb.onclick = loadNextPage;
+  }
+
+  function renderFocusEmpty(){
+    var main = $("#main");
+    main.innerHTML = '<div class="empty"><div class="big">🎉</div><h3>这一天已经全部过完啦</h3><p>切回「待筛选」或点击下面的标签看看结果。</p></div>';
+  }
+
+  /* ----- 已采纳 / 待定 / 已跳过 列表 ----- */
+  function renderList(){
+    var main = $("#main");
+    var tab = S.tab;
+    var title = {picked:"已采纳", later:"待定", skipped:"已跳过"}[tab] || tab;
+    if (!S.items.length) {
+      var tips = {
+        picked: "还没有采纳的条目。去「待筛选」里挑几条觉得有意思的吧。",
+        later: "这里放你拿不准的条目，稍后再看一遍。",
+        skipped: "没有跳过的条目。"
+      };
+      main.innerHTML = '<div class="empty"><div class="big">' + (tab === "picked" ? "📌" : tab === "later" ? "🕒" : "🗑") + '</div><h3>' + title + '里还是空的</h3><p>' + tips[tab] + '</p><div class="row"><button class="btn primary" data-goto="pending">去待筛选</button></div></div>';
+      return;
+    }
+    var head = '<div class="listhead">' +
+      '<span class="info">「' + esc(S.day) + '」共 <b>' + S.total + '</b> 条' + title + (S.total > S.items.length ? '（显示前 ' + S.items.length + ' 条）' : '') + '</span>' +
+      '<span class="right">' +
+        (tab === "picked" ? '<button class="btn primary" id="copyMd">复制 Markdown</button><button class="btn" id="copyLinks">复制纯链接</button>' : '') +
+        (tab === "later" ? '<button class="btn" id="copyMdLater">复制 Markdown</button>' : '') +
+      '</span></div>';
+
+    var rows = S.items.map(function(it, i){
+      var thumb = it.image ? imgTag(it) : '<span>无封面</span>';
+      var acts = "";
+      if (tab === "picked") {
+        acts = '<button class="mini ok" data-act="later" data-idx="' + i + '">改为待定</button>' +
+               '<button class="mini bad" data-act="pending" data-idx="' + i + '">取消采纳</button>' +
+               '<a class="mini" href="' + esc(it.url || "#") + '" target="_blank" rel="noopener">打开 ↗</a>';
+      } else if (tab === "later") {
+        acts = '<button class="mini ok" data-act="pick" data-idx="' + i + '">采纳</button>' +
+               '<button class="mini bad" data-act="skip" data-idx="' + i + '">跳过</button>' +
+               '<button class="mini" data-act="pending" data-idx="' + i + '">移回待筛选</button>';
+      } else {
+        acts = '<button class="mini ok" data-act="pick" data-idx="' + i + '">改为采纳</button>' +
+               '<button class="mini" data-act="later" data-idx="' + i + '">待定</button>' +
+               '<button class="mini" data-act="pending" data-idx="' + i + '">移回待筛选</button>';
+      }
+      return '<div class="pcard" data-id="' + esc(it.id) + '">' +
+        '<div class="pthumb">' + thumb + '</div>' +
+        '<div class="pbody">' +
+          '<div class="ptop"><span class="src">' + esc(it.source) + '</span>' +
+            (it.points ? '<span>· 热度 ' + esc(it.points) + '</span>' : '') +
+            (it.tool ? '<span>· ' + esc(it.tool) + '</span>' : '') +
+          '</div>' +
+          '<a class="ptitle" href="' + esc(it.url || "#") + '" target="_blank" rel="noopener">' + escU(it.title) + '</a>' +
+          (it.title_zh && it.title_zh !== it.title ? '<div class="fc-zh" style="font-size:13px;margin-top:2px">' + escU(it.title_zh) + '</div>' : '') +
+          (it.description ? '<p class="pdesc">' + escU((it.description || "").slice(0, 260)) + '</p>' : '') +
+          '<textarea class="pnote" data-id="' + esc(it.id) + '" placeholder="备注 / 推荐语（失焦自动保存）">' + esc(it.cur_note || "") + '</textarea>' +
+        '</div>' +
+        '<div class="pacts">' + acts + '</div>' +
+      '</div>';
+    }).join("");
+
+    main.innerHTML = head + '<div class="plist">' + rows + '</div>' + (S.items.length < S.total ? '<div class="morebar"><button class="btn" id="moreBtn">加载更多（已显示 ' + S.items.length + ' / ' + S.total + '）</button></div>' : "");
+    var mb = $("#moreBtn"); if (mb) mb.onclick = loadNextPage;
+
+    // 备注自动保存
+    $$(".pnote").forEach(function(ta){
+      ta.addEventListener("change", function(){
+        var id = ta.dataset.id;
+        post("/api/curate/decide", {id: id, note: ta.value.trim()}).then(function(r){
+          if (r && r.ok) toast("备注已保存");
+        }).catch(function(e){ toast("保存失败：" + e.message); });
+      });
+    });
+  }
+
+  /* ----- 历史 ----- */
+  function renderHistory(){
+    var main = $("#main");
+    if (!S.days.length) {
+      main.innerHTML = '<div class="empty"><div class="big">📅</div><h3>暂无历史</h3><p>还没有收录记录。</p></div>';
+      return;
+    }
+    var rows = S.days.map(function(d){
+      return '<tr data-day="' + esc(d.day) + '" class="' + (d.day === S.day ? "cur" : "") + '">' +
+        '<td class="d">' + esc(d.day) + ' <span style="color:var(--faint);font-weight:500;font-size:12px">' + relDay(d.day) + '</span></td>' +
+        '<td>' + d.total + '</td>' +
+        '<td class="num ok">' + d.picked + '</td>' +
+        '<td class="num">' + d.later + '</td>' +
+        '<td class="num bad">' + d.skipped + '</td>' +
+        '<td class="num wait">' + d.pending + '</td>' +
+        '<td><span class="daylink">进入该日筛选 →</span></td>' +
+      '</tr>';
+    }).join("");
+    main.innerHTML = '<div class="hist"><table class="htable">' +
+      '<thead><tr><th>日期</th><th>收录</th><th>已采纳</th><th>待定</th><th>已跳过</th><th>待筛选</th><th></th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table></div>';
+    $$("#main tbody tr").forEach(function(tr){
+      tr.addEventListener("click", function(){
+        S.day = tr.dataset.day;
+        S.tab = "pending";
+        S.f = { q: "", source: "", img: false, sort: S.f.sort };
+        loadOverview().then(function(){ return loadItems(); });
+      });
+    });
+  }
+
+  /* ---------------- 决定操作 ---------------- */
+  function applyCounts(c){
+    if (!c) return;
+    S.counts = c;
+    renderDaybar(); renderTabs();
+  }
+
+  function decide(id, status, note){
+    var body = {id: id, status: status};
+    if (note !== undefined) body.note = note;
+    return post("/api/curate/decide", body).then(function(r){
+      if (r && r.ok && r.counts) applyCounts(r.counts);
+      return r;
+    });
+  }
+
+  function currentNote(){
+    var box = $("#noteBox");
+    return box ? box.value.trim() : undefined;
+  }
+
+  function focusAct(act){
+    var it = S.items[S.idx];
+    if (!it) return;
+    if (act === "bookmark") {
+      var val = !it.bookmarked;
+      post("/api/bookmark", {id: it.id, bookmarked: val}).then(function(r){
+        if (r && r.ok) {
+          it.bookmarked = val ? 1 : 0;
+          toast(val ? "已收藏到前台图鉴 ★" : "已取消收藏");
+          var btn = document.querySelector('.fcard [data-act="bookmark"]');
+          if (btn) {
+            btn.classList.toggle("on", !!it.bookmarked);
+            btn.innerHTML = (val ? "★ 已收藏" : "☆ 收藏") + ' <kbd>B</kbd>';
+          }
+        }
+      }).catch(function(e){ toast("操作失败：" + e.message); });
+      return;
+    }
+    if (act === "open") { if (it.url) window.open(it.url, "_blank", "noopener"); return; }
+    var status = {pick: "picked", skip: "skipped", later: "later"}[act];
+    if (!status) return;
+    var note = currentNote();
+    var prev = {id: it.id, prevStatus: it.cur_status || "pending", prevNote: it.cur_note || ""};
+    S.undo.push(prev);
+    if (S.undo.length > 30) S.undo.shift();
+
+    decide(it.id, status, note).then(function(r){
+      if (r && r.ok) {
+        S.items.splice(S.idx, 1);
+        if (S.total > 0) S.total--;
+        if (S.idx >= S.items.length) S.idx = Math.max(0, S.items.length - 1);
+        renderMain();
+        toast({pick: "已采纳 ✓", skip: "已跳过", later: "已标记待定 ◷"}[act]);
+      } else {
+        S.undo.pop();
+        toast("保存失败：" + ((r && r.error) || "未知错误"));
+      }
+    }).catch(function(e){
+      S.undo.pop();
+      toast("保存失败：" + e.message);
+    });
+  }
+
+  function undo(){
+    var u = S.undo.pop();
+    if (!u) { toast("没有可撤销的操作"); return; }
+    var st = u.prevStatus === "pending" ? "pending" : u.prevStatus;
+    decide(u.id, st, u.prevNote).then(function(r){
+      if (r && r.ok) {
+        toast("已撤销");
+        return loadItems(u.id);
+      }
+      toast("撤销失败：" + ((r && r.error) || ""));
+    }).catch(function(e){ toast("撤销失败：" + e.message); });
+  }
+
+  function listAct(idx, act){
+    var it = S.items[idx];
+    if (!it) return;
+    var status = {pick: "picked", later: "later", skip: "skipped", pending: "pending"}[act];
+    if (!status) return;
+    var noteEl = document.querySelector('.pnote[data-id="' + (window.CSS ? CSS.escape(it.id) : it.id) + '"]');
+    decide(it.id, status, noteEl ? noteEl.value.trim() : undefined).then(function(r){
+      if (r && r.ok) {
+        S.items.splice(idx, 1);
+        if (S.total > 0) S.total--;
+        renderMain();
+        toast({picked: "已采纳 ✓", later: "已移到待定", skipped: "已跳过", pending: "已移回待筛选"}[status]);
+      } else {
+        toast("失败：" + ((r && r.error) || "未知错误"));
+      }
+    }).catch(function(e){ toast("失败：" + e.message); });
+  }
+
+  function gridAct(idx, act){
+    var it = S.items[idx];
+    if (!it) return;
+    var status = {pick: "picked", later: "later", skip: "skipped"}[act];
+    // 用 S.undo 记录以便 Z 撤销（网格模式下撤销后重载回到待筛选列表）
+    S.undo.push({id: it.id, prevStatus: it.cur_status || "pending", prevNote: it.cur_note || ""});
+    decide(it.id, status).then(function(r){
+      if (r && r.ok) {
+        S.items.splice(idx, 1);
+        if (S.total > 0) S.total--;
+        renderMain();
+        toast("已处理，Z 可撤销");
+      } else {
+        S.undo.pop();
+        toast("失败：" + ((r && r.error) || "未知错误"));
+      }
+    }).catch(function(e){ S.undo.pop(); toast("失败：" + e.message); });
+  }
+
+  function clearFilters(){
+    S.f = {q: "", source: "", img: false, sort: S.f.sort};
+    $("#qInput").value = "";
+    renderFiltersState();
+    loadItems();
+  }
+
+  /* ---------------- 复制导出 ---------------- */
+  function buildMarkdown(items, day){
+    var lines = ["## 猫爪雷达 · " + day + " 精选（" + items.length + " 条）", ""];
+    items.forEach(function(it, i){
+      var t = unesc((it.title_zh && it.title_zh.trim()) || it.title);
+      lines.push((i + 1) + ". [" + t + "](" + (it.url || "") + ")");
+      var d = unesc(it.description || "").replace(/\s+/g, " ").trim();
+      if (d) lines.push("   > " + d.slice(0, 140));
+      if (it.cur_note) lines.push("   备注：" + it.cur_note);
+      if (it.source) lines.push("   — 来自 " + it.source);
+    });
+    return lines.join("\n");
+  }
+  function copyText(text){
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function(){
+        return legacyCopy(text);
+      });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+  function legacyCopy(text){
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.left = "-9999px";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch(e){}
+    document.body.removeChild(ta);
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  function bind(){
+    $("#tabs").addEventListener("click", function(e){
+      var t = e.target.closest(".tab");
+      if (!t) return;
+      S.tab = t.dataset.tab;
+      renderTabs();
+      if (S.tab === "history") { renderHistory(); return; }
+      renderFiltersState();
+      loadItems();
+    });
+
+    $("#prevDay").onclick = function(){ shiftDay(-1); };
+    $("#nextDay").onclick = function(){ shiftDay(1); };
+    $("#dayPick").onchange = function(e){
+      if (!e.target.value) return;
+      S.day = e.target.value;
+      S.f = {q: "", source: "", img: false, sort: S.f.sort};
+      $("#qInput").value = "";
+      loadOverview().then(function(){ return loadItems(); });
+    };
+
+    var qTm = null;
+    $("#qInput").addEventListener("input", function(e){
+      clearTimeout(qTm);
+      qTm = setTimeout(function(){
+        S.f.q = e.target.value.trim();
+        if (S.tab !== "history") loadItems();
+      }, 320);
+    });
+    $("#srcSel").onchange = function(e){ S.f.source = e.target.value; loadItems(); };
+    $("#imgOnly").onchange = function(e){ S.f.img = e.target.checked; loadItems(); };
+    $("#sortSel").onchange = function(e){ S.f.sort = e.target.value; loadItems(); };
+
+    $("#viewSeg").addEventListener("click", function(e){
+      var b = e.target.closest("button[data-view]");
+      if (!b) return;
+      S.view = b.dataset.view;
+      renderFiltersState();
+      renderTabs();
+      renderMain();
+    });
+
+    $("#skipAllBtn").onclick = function(){
+      if (S.f.q || S.f.source || S.f.img) { toast("请先清空筛选条件再批量跳过"); return; }
+      var n = (S.counts && S.counts.pending) || 0;
+      if (!n) { toast("没有待筛选的条目了"); return; }
+      if (!confirm("把「" + S.day + "」剩余的 " + n + " 条待筛选条目全部记为「已跳过」？\n（之后可以在「已跳过」里逐条移回，或按 Z 撤销最近一次操作）")) return;
+      post("/api/curate/bulk", {day: S.day, scope: "pending", status: "skipped"}).then(function(r){
+        if (r && r.ok) {
+          applyCounts(r.counts);
+          toast("已跳过剩余 " + n + " 条");
+          loadItems();
+        }
+      }).catch(function(e){ toast("失败：" + e.message); });
+    };
+
+    $("#refreshBtn").onclick = function(){
+      loadOverview().then(function(){
+        if (S.tab !== "history") return loadItems();
+        renderHistory();
+      }).then(function(){ toast("已刷新"); });
+    };
+
+    $("#themeBtn").onclick = function(){
+      var html = document.documentElement;
+      var next = html.dataset.theme === "dark" ? "light" : "dark";
+      html.dataset.theme = next;
+      try { localStorage.setItem("radar-theme", next); } catch(e){}
+    };
+
+    // 主区域事件委托
+    $("#main").addEventListener("click", function(e){
+      var go = e.target.closest("[data-goto]");
+      if (go) {
+        S.tab = go.dataset.goto;
+        renderTabs(); renderFiltersState(); loadItems();
+        return;
+      }
+      var actEl = e.target.closest("[data-act]");
+      if (actEl) {
+        if (actEl.dataset.act === "bookmark") return;  // 专注卡片单独处理
+        var idxStr = actEl.dataset.idx;
+        if (idxStr !== undefined) {
+          var idx = parseInt(idxStr, 10);
+          if (S.tab === "pending") gridAct(idx, actEl.dataset.act);
+          else listAct(idx, actEl.dataset.act);
+          return;
+        }
+      }
+      if (e.target.closest("#copyMd") || e.target.closest("#copyMdLater")) {
+        copyText(buildMarkdown(S.items, S.day)).then(function(){ toast("已复制 Markdown（" + S.items.length + " 条）"); });
+        return;
+      }
+      if (e.target.closest("#copyLinks")) {
+        copyText(S.items.map(function(it){ return unesc(it.title_zh || it.title) + " " + (it.url || ""); }).join("\n")).then(function(){ toast("已复制链接列表"); });
+        return;
+      }
+    });
+
+    // 专注卡片上的按钮（含 bookmark）与其他点击
+    document.addEventListener("click", function(e){
+      if (S.tab !== "pending" || S.view !== "focus") return;
+      var b = e.target.closest(".fcard [data-act]");
+      if (!b) return;
+      e.preventDefault();
+      focusAct(b.dataset.act);
+    });
+
+    // 键盘快捷键
+    document.addEventListener("keydown", function(e){
+      var t = e.target;
+      var typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+      if (typing) {
+        if (e.key === "Escape" && t.blur) t.blur();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (S.tab !== "pending") return;
+      var k = e.key.toLowerCase();
+      if (S.view === "focus") {
+        if (k === "a" || e.key === "ArrowRight") { e.preventDefault(); focusAct("pick"); }
+        else if (k === "s" || e.key === "ArrowLeft") { e.preventDefault(); focusAct("skip"); }
+        else if (k === "l") { e.preventDefault(); focusAct("later"); }
+        else if (k === "b") { e.preventDefault(); focusAct("bookmark"); }
+        else if (k === "o") { e.preventDefault(); focusAct("open"); }
+        else if (k === "z") { e.preventDefault(); undo(); }
+        else if (k === "g") { e.preventDefault(); S.view = "grid"; renderFiltersState(); renderTabs(); renderMain(); }
+      } else {
+        if (k === "g") { e.preventDefault(); S.view = "focus"; renderFiltersState(); renderTabs(); renderMain(); }
+        else if (k === "z") { e.preventDefault(); undo(); }
+      }
+    });
+  }
+
+  function shiftDay(delta){
+    var d = new Date(S.day + "T00:00:00");
+    d.setDate(d.getDate() + delta);
+    var pad = function(n){ return n < 10 ? "0" + n : "" + n; };
+    S.day = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    S.f = {q: "", source: "", img: false, sort: S.f.sort};
+    $("#qInput").value = "";
+    loadOverview().then(function(){ return loadItems(); });
+  }
+
+  /* ---------------- 启动 ---------------- */
+  function readUrlState(){
+    try {
+      var sp = new URLSearchParams(location.search);
+      if (sp.get("day") && /^\d{4}-\d{2}-\d{2}$/.test(sp.get("day"))) S.day = sp.get("day");
+      if (sp.get("sort")) S.f.sort = sp.get("sort");
+      if (sp.get("img") === "1") S.f.img = true;
+      if (sp.get("q")) S.f.q = sp.get("q");
+      if (sp.get("view") === "grid") S.view = "grid";
+      if (sp.get("tab") && ["pending","picked","later","skipped","history"].indexOf(sp.get("tab")) >= 0) S.tab = sp.get("tab");
+    } catch(e){}
+  }
+
+  function boot(){
+    bind();
+    S.view = "focus";
+    readUrlState();
+    // 默认日：今天（若今天没条目则取最近有收录的一天；URL 指定了日期则尊重 URL）
+    loadOverview().then(function(d){
+      if (!S.day) {
+        S.day = d.day;
+        if (d && d.counts && d.counts.total === 0) {
+          var firstWithData = (d.days || []).filter(function(x){ return x.total > 0; })[0];
+          if (firstWithData) S.day = firstWithData.day;
+        }
+        return loadOverview();
+      }
+    }).then(function(){
+      renderFiltersState();
+      if (S.tab === "history") { renderTabs(); renderHistory(); return; }
+      renderTabs();
+      return loadItems();
+    }).catch(function(e){
+      $("#main").innerHTML = '<div class="empty"><div class="big">⚠️</div><h3>初始化失败</h3><p>' + esc(e.message) + '</p></div>';
+    });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
+</script>
+</body>
+</html>
